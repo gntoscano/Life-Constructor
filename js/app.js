@@ -1,148 +1,246 @@
 {
-  const $ = id => document.getElementById(id), M = window.SPUTNIK;
+  const $ = id => document.getElementById(id), T = THREE, D = Math.PI / 180;
   const calmo = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const palco = $('palco');
-  let v;
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const palco = $('palco'); let v;
   try { v = new Viewer(palco); } catch (e) { palco.classList.add('semgl'); throw e; }
-  const obj = M.montar(v);
 
-  // ---------- cores: vêm do CSS, nos dois temas
   const pintar = () => {
-    const s = getComputedStyle(document.body), n = document.createElement('i'); document.body.append(n);
+    const n = el('i'); document.body.append(n);
     const cor = k => { n.style.color = `var(--${k})`; return getComputedStyle(n).color; };
-    v.palette({ uPaper: cor('papel'), uInk: cor('traco'), uLit: cor('claro'), uShade: cor('sombra'), uAccent: cor('acento') });
-    n.remove();
+    v.palette({ uPaper: cor('papel'), uInk: cor('traco'), uLit: cor('claro'), uShade: cor('sombra'), uAccent: cor('acento') }); n.remove();
   };
-  pintar();
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', pintar);
+  pintar(); matchMedia('(prefers-color-scheme: dark)').addEventListener('change', pintar);
   new MutationObserver(pintar).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
   // ---------- estado
-  const alvo = { e: 0, c: .85, a: 1 }, at = { ...alvo };
-  let sel = null, sobre = null, inteiro = false;
-  const INTERNAS = ['radio', 'baterias', 'comutador', 'sensores', 'ventilador', 'parafusos'];
+  let m = null, idAtual = null, sel = null, sobre = null, anda = false, tempo = 0, construindo = false;
+  const alvo = { e: 0, c: 0 }, at = { e: 0, c: 0 }, historico = [];
 
+  // ---------- câmera
+  const base = (yaw, pitch) => { const f = new T.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)), r = new T.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)); return { f, r, u: f.clone().cross(r) }; };
+  const caber = (pts, yaw, pitch, folga = .84) => {
+    const { f, r, u } = base(yaw, pitch), meio = a => { let x = 1e9, y = -1e9; for (const p of pts) { const k = p.dot(a); x = Math.min(x, k); y = Math.max(y, k); } return (x + y) / 2; };
+    const c = r.clone().multiplyScalar(meio(r)).addScaledVector(u, meio(u)).addScaledVector(f, meio(f)); let dist = 4;
+    for (const p of pts) { const w = p.clone().sub(c); dist = Math.max(dist, Math.abs(w.dot(r)) / v.tan.x / folga + w.dot(f), Math.abs(w.dot(u)) / v.tan.y / folga + w.dot(f)); }
+    return { x: c.x, y: c.y, z: c.z, dist: Math.min(108, dist), yaw, pitch };
+  };
   const enquadrar = () => {
-    const w = v.w, e = alvo.e;
-    let p, hw, hh;
-    if (sel) {
-      p = centroFinal(sel);
-      const r = { antenas: 7, escudo: 4, frente: 4.2, tras: 4.2, baterias: 3.5, radio: 3.2, parafusos: 3.8 }[sel] || 3;
-      hw = hh = r;
-    } else if (inteiro) { p = new THREE.Vector3(0, -9.5 + e * 6, 0); hw = 15.5 + 3 * e; hh = 18; }
-    else { p = new THREE.Vector3(0, -.9 + e * 3.6, 0); hw = 4.7 + e * 7.2; hh = 4.1 + e * 3.6; }
-    if (!sel) p.applyEuler(v.root.rotation);
-    Object.assign(w, { x: p.x, y: p.y, z: p.z, dist: v.fit(hw, hh) }); v.dirty = true;
+    if (!m) return;
+    const pts = m.cantos(alvo.e, sel); if (sel && m.fixo) m.pose(at); if (!pts.length) return;
+    const k = caber(pts, v.w.yaw, v.w.pitch);
+    if (sel) k.dist = Math.max(k.dist * 1.5, caber(m.cantos(alvo.e), v.w.yaw, v.w.pitch).dist * .42);
+    Object.assign(v.w, k); v.dirty = true;
   };
-  // centro da peça na pose para a qual o desenho está indo
-  const centroFinal = id => { obj.pose(alvo); const p = obj.centro(id); obj.pose(at); return p; };
-  const angulo = (yaw = .42, pitch = .3) => { v.w.yaw = Math.round((v.w.yaw - yaw) / (2 * Math.PI)) * 2 * Math.PI + yaw; v.w.pitch = pitch; };
+  const angulo = (yaw, pitch) => { v.w.yaw = Math.round((v.w.yaw - yaw) / (2 * Math.PI)) * 2 * Math.PI + yaw; v.w.pitch = Math.min(1.45, Math.max(-1.45, pitch)); };
 
-  // ---------- lista e ficha
-  $('lista').innerHTML = M.partes.map(p => `<li><button type="button" data-p="${p.id}" aria-pressed="false">${p.nome}</button></li>`).join('');
-  const botoes = [...document.querySelectorAll('[data-p]')];
-  const parte = id => M.partes.find(p => p.id === id);
-  const realce = () => {
-    const vis = sel || null, on = Math.max(0, parAtivo);   // par 0 = 20 MHz, hastes longas
-    v.highlight(m => {
-      if (transmitindo && (obj.hastes[2 - on * 2].h === m || obj.hastes[3 - on * 2].h === m)) return 1;
-      if (m.userData.part === vis) return 1;
-      return !vis && m.userData.part === sobre ? .45 : 0;
-    }, vis ? 1 : 0);
-  };
-  const escolher = id => {
-    sel = id === sel ? null : id;
-    botoes.forEach(b => b.setAttribute('aria-pressed', b.dataset.p === sel));
-    const p = sel && parte(sel);
-    $('ficha').hidden = !p; $('intro').hidden = !!p;
+  // ---------- peças
+  const parte = id => m && m.partes.find(p => p.id === id);
+  const realce = () => v.highlight(x => x.userData.part === sel ? 1 : !sel && x.userData.part === sobre ? .45 : 0, sel ? 1 : 0);
+  const escolher = (id, ler = true) => {
+    const p = id && id !== sel ? parte(id) : null; sel = p ? p.id : null;
+    for (const b of $('lista').querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.p === sel);
+    $('ficha').hidden = !p; $('tag').textContent = p ? p.nome : '';
     if (p) {
-      $('fNome').textContent = p.nome; $('fDado').textContent = p.dado; $('fTxt').textContent = p.txt; $('fAprox').hidden = !p.aprox;
-      if (INTERNAS.includes(sel) && alvo.c < .85 && alvo.e < .5) alvo.c = .85;
-      if (p.vista) { alvo.e = Math.max(alvo.e, p.vista.e); angulo(p.vista.yaw, p.vista.pitch); }
-      else if (INTERNAS.includes(sel) && alvo.e < .5) angulo();
-      const b = botoes.find(b => b.dataset.p === sel), l = $('lista');
-      if (l.scrollWidth > l.clientWidth) l.scrollTo({ left: b.offsetLeft - 16, behavior: calmo ? 'auto' : 'smooth' });
+      $('fNome').textContent = p.nome; $('fDado').textContent = p.dado; $('fTxt').textContent = p.txt; $('fAprox').hidden = !p.aprox; $('perguntar').hidden = !ler || !agente;
+      if (!p.casca && m.temCorte && alvo.c < .85 && alvo.e < .4) alvo.c = 1;
     }
-    $('tag').textContent = p ? p.nome : '';
     sincroniza(); enquadrar(); realce();
   };
+  const listar = () => {
+    $('nome').textContent = m.cabeca.nome || ''; $('sub').textContent = m.cabeca.sub || '';
+    $('resumo').textContent = m.cabeca.resumo || ''; $('aprox').textContent = m.cabeca.aprox || '';
+    $('lista').replaceChildren(...m.partes.map(p => { const li = el('li'), b = el('button'); b.type = 'button'; b.dataset.p = p.id; b.setAttribute('aria-pressed', p.id === sel); b.append(p.nome, el('span', '', p.dado)); li.append(b); return li; }));
+    $('fontes').replaceChildren(...(m.cabeca.fontes?.length ? [ligacoes(m.cabeca.fontes)] : []));
+    $('lCorte').hidden = !m.temCorte; $('funcionar').hidden = !m.temMov;
+  };
+  const ligacoes = l => {
+    const d = el('details', 'links'), u = el('ul'); d.append(el('summary', '', `Fontes (${l.length})`), u);
+    for (const f of l) { if (!/^https?:\/\//.test(f.url)) continue; const li = el('li'), a = el('a', '', f.titulo || f.url); a.href = f.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; li.append(a); u.append(li); }
+    return d;
+  };
   $('lista').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) escolher(b.dataset.p); });
-  $('fechar').addEventListener('click', () => escolher(sel));
-  v.onpick = e => { const id = v.pick(e.clientX, e.clientY, e.pointerType === 'mouse' ? 4 : 9); if (id) { if (id !== sel) escolher(id); } else if (sel) escolher(sel); };
+  $('fechar').addEventListener('click', () => escolher(null));
+  v.onpick = e => { const id = v.pick(e.clientX, e.clientY, e.pointerType === 'mouse' ? 4 : 9); if (id) { if (id !== sel) escolher(id); } else if (sel) escolher(null); };
   let hov = null; v.onhover = e => { hov = e; };
   v.canvas.addEventListener('pointerleave', () => { hov = null; if (sobre) { sobre = null; realce(); } });
 
   // ---------- controles
-  const sincroniza = () => {
-    $('corte').value = alvo.c * 100; $('explodir').value = alvo.e * 100;
-    $('antenas').setAttribute('aria-pressed', alvo.a < .5); $('inteiro').setAttribute('aria-pressed', inteiro);
-  };
+  const sincroniza = () => { $('corte').value = alvo.c * 100; $('separar').value = alvo.e * 100; $('funcionar').setAttribute('aria-pressed', anda); $('funcionar').textContent = anda ? 'Parar' : 'Funcionar'; $('desfazer').hidden = !historico.length; };
   $('corte').addEventListener('input', e => { alvo.c = e.target.value / 100; v.dirty = true; });
-  $('explodir').addEventListener('input', e => { alvo.e = e.target.value / 100; enquadrar(); });
-  $('antenas').addEventListener('click', () => { alvo.a = alvo.a < .5 ? 1 : 0; sincroniza(); v.dirty = true; });
-  $('inteiro').addEventListener('click', () => { inteiro = !inteiro; if (sel) escolher(sel); sincroniza(); enquadrar(); });
-  $('inicio').addEventListener('click', () => { Object.assign(alvo, { e: 0, c: .85, a: 1 }); inteiro = false; if (sel) escolher(sel); angulo(); sincroniza(); enquadrar(); });
-  addEventListener('keydown', e => { if (e.key === 'Escape' && sel) escolher(sel); });
+  $('separar').addEventListener('input', e => { alvo.e = e.target.value / 100; enquadrar(); });
+  $('funcionar').addEventListener('click', () => { anda = !anda; sincroniza(); });
+  const inicio = () => { alvo.e = 0; alvo.c = m.temCorte ? 1 : 0; sel = null; escolher(null); angulo(m.vista.yaw, m.vista.pitch); sincroniza(); enquadrar(); };
+  $('inicio').addEventListener('click', () => { anda = false; tempo = 0; m.animar(0); inicio(); });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && sel && !$('modelos').open) escolher(null); });
   v.onresize = () => enquadrar();
 
-  // ---------- segurar para transmitir: 0,3 s em cada frequência, uma de cada vez
-  let transmitindo = false, parAtivo = 0, t0 = 0, ctx, ganho;
-  const tx = $('tx'), leitura = $('leitura'), PADRAO = leitura.textContent;
-  const ligar = () => {
-    if (transmitindo) return; transmitindo = true; t0 = performance.now(); parAtivo = -1; tx.classList.add('on');
-    try {
-      ctx ||= new (window.AudioContext || window.webkitAudioContext)(); ctx.resume();
-      const o = ctx.createOscillator(); ganho = ctx.createGain(); ganho.gain.value = 0; ganho.o = o;
-      o.frequency.value = 1450; o.connect(ganho).connect(ctx.destination); o.start();
-    } catch (e) { ganho = null; }
-    v.dirty = true;
+  // ---------- abrir modelos
+  const montar = spec => {
+    if (spec.fixo) return new SputnikPronto(v);
+    const o = new Modelo(v); o.aplicar({ t: 'modelo', ...spec.cabeca }); for (const p of spec.pecas || []) o.aplicar({ t: 'peca', ...p }); return o;
   };
-  const desligar = () => {
-    if (!transmitindo) return; transmitindo = false; tx.classList.remove('on'); leitura.textContent = PADRAO;
-    if (ganho) { ganho.gain.setTargetAtTime(0, ctx.currentTime, .01); ganho.o.stop(ctx.currentTime + .1); ganho = null; }
-    parAtivo = 0; realce();
+  const abrir = (spec, id = null) => {
+    m = montar(spec); idAtual = id; anda = false; tempo = 0; sel = null; historico.length = 0;
+    Object.assign(at, { e: 0, c: m.temCorte ? 1 : 0 }); Object.assign(alvo, at); m.pose(at); listar(); inicio(); v.jump();
   };
-  tx.addEventListener('pointerdown', e => { if (e.button === 0) { tx.setPointerCapture(e.pointerId); ligar(); } });
-  for (const k of ['pointerup', 'pointercancel', 'blur']) tx.addEventListener(k, desligar);
-  tx.addEventListener('contextmenu', e => e.preventDefault());
-  tx.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); ligar(); } });
-  tx.addEventListener('keyup', desligar);
-  addEventListener('blur', desligar);
+  const EX = [['motor', 'Motor de quatro tempos', EXEMPLOS.motor], ['olho', 'Olho humano', EXEMPLOS.olho], ['sputnik', 'Sputnik 1', { fixo: 'sputnik' }]];
 
-  // ---------- quadro a quadro (só desenha quando algo muda)
-  const rotulo = () => {
-    const el = $('tag'), ln = $('linha');
-    if (!sel) { el.hidden = true; ln.style.display = 'none'; return; }
-    el.hidden = false; ln.style.display = '';
-    const [x, y] = v.project(obj.ancora(sel)), W = palco.clientWidth, H = palco.clientHeight, w = el.offsetWidth;
-    const lx = Math.max(16, Math.min(W - w - 16, x > W / 2 ? x + 60 : x - 60 - w)), ly = Math.max(64, Math.min(H - 90, y - 90));
-    el.style.transform = `translate(${lx}px,${ly}px)`;
-    const ax = Math.max(lx, Math.min(lx + w, x));
-    ln.innerHTML = `<path d="M${ax} ${ly + 30}L${x} ${y}"/><circle cx="${x}" cy="${y}" r="3"/>`;
+  // ---------- guardar: na conta da pessoa (db) ou, sem ela, neste navegador
+  const caixa = {
+    col: null, l: new Map(),
+    async liga() {
+      try { for (const x of JSON.parse(localStorage.getItem('lc-modelos') || '[]')) this.l.set(x.id, x); } catch (e) { /* sem armazenamento */ }
+      this.mostra();
+      const db = await window.claude?.use?.('db'), user = db && await claude.use('user'), id = user && await user.id(); if (!id) return;
+      this.col = db.collection('data/users/' + id);
+      this.col.onSnapshot(s => { this.l = new Map(s.docs.map(d => [d.id, { id: d.id, ...d.data() }])); this.mostra(); }, () => {});
+    },
+    async poe(x) {
+      this.l.set(x.id, x); this.mostra();
+      if (this.col) { const { id, ...r } = x; await this.col.doc(id).set(r); }
+      else localStorage.setItem('lc-modelos', JSON.stringify([...this.l.values()].slice(-30)));
+    },
+    async tira(id) { this.l.delete(id); this.mostra(); if (this.col) await this.col.doc(id).delete(); else localStorage.setItem('lc-modelos', JSON.stringify([...this.l.values()])); },
+    mostra() {
+      const l = [...this.l.values()].sort((a, b) => (b.quando || 0) - (a.quando || 0)); $('mNada').hidden = l.length > 0;
+      $('mMeus').replaceChildren(...l.map(x => {
+        const li = el('li'), a = el('button', '', String(x.nome || 'Sem nome')), t = el('button', '', 'Apagar'); a.type = t.type = 'button';
+        a.onclick = () => { if (construindo) return; try { const s = JSON.parse(x.spec); abrir(s, x.id); zeraConversa(x); $('modelos').close(); } catch (e) { a.textContent = 'Não consegui abrir este modelo'; } };
+        t.onclick = () => { if (t.dataset.ok) this.tira(x.id).catch(() => {}); else { t.dataset.ok = 1; t.textContent = 'Apagar mesmo?'; t.classList.add('erro'); } };
+        li.append(a, t); return li;
+      }));
+    }
   };
-  let ant = performance.now(), giro = 0;
-  const passo = (agora, forca) => {
-    const dt = Math.min(.05, (agora - ant) / 1000); ant = agora;
-    let mexe = false; const k = calmo ? 1 : 1 - Math.exp(-dt * 6);
-    for (const i in at) { const d = alvo[i] - at[i]; if (Math.abs(d) > .0008) { at[i] += d * k; mexe = true; } else if (d) { at[i] = alvo[i]; mexe = true; } }
-    if (mexe) obj.pose(at);
+  const salvar = async () => {
+    if (!m || m.fixo) return;
+    idAtual ||= 'm' + Date.now().toString(36);
+    try { await caixa.poe({ id: idAtual, nome: String(m.cabeca.nome || 'Modelo').slice(0, 80), quando: Date.now(), spec: JSON.stringify(m.spec), dossie: (agente?.dossie || '').slice(0, 14000), conversa: JSON.stringify((agente?.conversa || []).slice(-20)) }); }
+    catch (e) { console.warn('salvar', e); passo('Não consegui guardar o modelo').erro('Não consegui guardar o modelo'); }
+  };
+  $('mEx').replaceChildren(...EX.map(([id, nome, s]) => { const li = el('li'), b = el('button', '', nome); b.type = 'button'; b.onclick = () => { if (construindo) return; abrir(s); zeraConversa(); $('modelos').close(); }; li.append(b); return li; }));
+  $('abrirModelos').addEventListener('click', () => $('modelos').showModal());
+  $('mFechar').addEventListener('click', () => $('modelos').close());
+
+  // ---------- conversa
+  const falas = $('falas'), boas = $('boasvindas');
+  const poe = n => { const perto = falas.scrollHeight - falas.scrollTop - falas.clientHeight < 120; falas.append(n); if (perto) falas.scrollTop = 1e9; return n; };
+  const desce = () => { if (falas.scrollHeight - falas.scrollTop - falas.clientHeight < 160) falas.scrollTop = 1e9; };
+  const passo = t => {
+    const n = poe(el('div', 'passo vivo')), s = n.appendChild(el('span', '', t)), t0 = Date.now(); let txt = t;
+    const mostra = () => { const seg = Math.floor((Date.now() - t0) / 1000); s.textContent = txt + (seg > 4 ? ` · ${seg} s` : ''); };
+    const r = setInterval(mostra, 1000), fim = (c, x) => { clearInterval(r); n.className = 'passo ' + c; s.textContent = x; vivos.delete(o); desce(); };
+    const o = { texto(x) { txt = x; mostra(); }, fim: x => fim('feito', x), erro: x => fim('', x || txt + ': interrompido') }; vivos.add(o); return o;
+  };
+  const vivos = new Set(); let fala = null;
+  const zeraConversa = x => {
+    falas.replaceChildren(boas); if (!agente) return;
+    agente.conversa = []; agente.dossie = x?.dossie || ''; try { agente.conversa = JSON.parse(x?.conversa || '[]'); } catch (e) { /* conversa antiga ilegível */ }
+    for (const c of agente.conversa) if (!/^\(/.test(c.content)) falas.append(el('div', c.role === 'user' ? 'eu' : 'ia', c.content));
+    boas.hidden = agente.conversa.length > 0; falas.scrollTop = 1e9;
+  };
+  const tela = {
+    passo, modelo: () => m, salvar,
+    estado: () => ({ corte: Math.round(alvo.c * 100), separar: Math.round(alvo.e * 100), peca: sel, funcionar: anda }),
+    fala(t, nova) { if (nova || !fala) fala = poe(el('div', 'ia')); if (t) { fala.textContent = t; fala.classList.remove('espera'); } desce(); },
+    fontes: l => l.length && poe(ligacoes(l)),
+    novo() { m = new Modelo(v); idAtual = null; sel = null; sobre = null; anda = false; tempo = 0; historico.length = 0; $('ficha').hidden = true; Object.assign(at, { e: 0, c: 0 }); Object.assign(alvo, at); angulo(m.vista.yaw, m.vista.pitch); return m; },
+    mudou() { if (sel && !parte(sel)) escolher(null); m.pose(at); listar(); enquadrar(); realce(); sincroniza(); },
+    pronto(manter) { if (!manter) inicio(); else { m.pose(at); listar(); enquadrar(); realce(); sincroniza(); } },
+    guardar(s) { historico.push(s); if (historico.length > 20) historico.shift(); sincroniza(); },
+    restaurar(s) { m = montar(s); if (sel && !parte(sel)) { sel = null; $('ficha').hidden = true; } m.pose(at); listar(); enquadrar(); realce(); sincroniza(); },
+    vista(a) {
+      const n = (x, d) => Number.isFinite(+x) && x !== null && x !== '' ? +x : d;
+      if ('peca' in a && a.peca !== sel) escolher(parte(a.peca) ? a.peca : null);
+      if ('corte' in a && m.temCorte) alvo.c = Math.min(1, Math.max(0, n(a.corte, alvo.c * 100) / 100));
+      if ('separar' in a) alvo.e = Math.min(1, Math.max(0, n(a.separar, alvo.e * 100) / 100));
+      if ('yaw' in a || 'pitch' in a) angulo(n(a.yaw, v.w.yaw / D) * D, n(a.pitch, v.w.pitch / D) * D);
+      if ('funcionar' in a && m.temMov) anda = !!a.funcionar;
+      sincroniza(); enquadrar();
+    },
+    async fotos() {          // quatro vistas do desenho, para a IA conferir
+      const g = { ...v.c }, s = sel, { yaw, pitch } = m.vista, l = [], c1 = m.temCorte ? 1 : 0; sel = null; realce();
+      for (const [e, c, y, p] of [[0, 0, yaw, pitch], [0, c1, yaw, pitch], [1, c1, yaw, pitch], [0, 0, yaw + 2.6, .35]]) {
+        m.pose({ e, c }); Object.assign(v.c, caber(m.cantos(e), y, p, .92)); v.draw();
+        const k = document.createElement('canvas'), f = Math.min(1, 1100 / Math.max(v.canvas.width, v.canvas.height)); k.width = v.canvas.width * f; k.height = v.canvas.height * f;
+        k.getContext('2d').drawImage(v.canvas, 0, 0, k.width, k.height); l.push(new Promise(r => k.toBlob(r, 'image/png')));
+      }
+      sel = s; Object.assign(v.c, g); m.pose(at); realce(); v.draw();
+      return (await Promise.all(l)).filter(Boolean);
+    }
+  };
+  $('desfazer').addEventListener('click', () => { if (construindo || !historico.length) return; tela.restaurar(historico.pop()); salvar(); });
+
+  const ERROS = {
+    not_granted: 'Para eu responder, é preciso permitir que este app use o Claude. Recarregue a página e escolha permitir.',
+    sampling_disabled: 'O Claude não está disponível nesta conta.', rate_limited: 'O limite de uso foi atingido agora. Espere um pouco e tente de novo.',
+    session_expired: 'Sua sessão expirou. Entre de novo no Claude e tente outra vez.', refused: 'Não posso ajudar com esse pedido. Tente outro objeto.',
+    sem_modelo: 'Não consegui montar esse modelo. Tente descrever o objeto com mais detalhes.', cancelled: 'Parei.'
+  };
+  let agente = null;
+  const enviar = async texto => {
+    texto = texto.trim(); if (!texto || !agente || construindo) return;
+    construindo = true; agente.capricho = $('capricho').checked; boas.hidden = true; $('enviar').textContent = 'Parar'; aba('conversa');
+    poe(el('div', 'eu', texto)); fala = poe(el('div', 'ia espera', 'Pensando…')); falas.scrollTop = 1e9;
+    try { await agente.responder(texto); }
+    catch (e) {
+      const c = e && e.code; if (!c) console.error(e);
+      for (const p of [...vivos]) p.erro();
+      if (fala && fala.classList.contains('espera')) fala.remove();
+      poe(el('div', c === 'cancelled' ? 'passo' : 'ia erro', ERROS[c] || 'Algo falhou no caminho. Tente enviar de novo.'));
+      if (m && !m.fixo && !m.partes.length) abrir(EX[0][2]);
+    }
+    if (fala && fala.classList.contains('espera')) fala.remove();
+    fala = null; construindo = false; $('enviar').textContent = 'Enviar';
+  };
+  $('form').addEventListener('submit', e => { e.preventDefault(); if (construindo) { agente.parar(); return; } const t = $('msg').value; if (!t.trim() || !agente) return; $('msg').value = ''; enviar(t); });
+  $('msg').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!construindo) $('form').requestSubmit(); } });
+  $('sugestoes').replaceChildren(...['Telescópio Hubble', 'Coração humano', 'Câmera fotográfica de filme', 'Relógio de pêndulo'].map(t => { const b = el('button', '', t); b.type = 'button'; b.onclick = () => enviar(t); return b; }));
+  $('perguntar').addEventListener('click', () => { const p = parte(sel); if (!p) return; aba('conversa'); $('msg').value = `Sobre ${p.nome}: `; $('msg').focus(); });
+
+  const aba = k => { for (const [b, p] of [['abaConversa', 'conversa'], ['abaPecas', 'pecas']]) { $(b).setAttribute('aria-selected', p === k); $(p).hidden = p !== k; } };
+  $('abaConversa').addEventListener('click', () => aba('conversa')); $('abaPecas').addEventListener('click', () => aba('pecas'));
+
+  // ---------- rascunho sobrevive a uma versão nova da página
+  window.claude?.hot?.snapshot?.(() => ({ msg: $('msg').value })); window.claude?.hot?.ready?.(d => { if (d?.msg && !$('msg').value) $('msg').value = d.msg; });
+
+  // ---------- liga a IA
+  const semIA = () => { $('aviso').hidden = false; $('aviso').textContent = 'A conversa funciona com o app aberto no claude.ai, com a sua conta. Aqui você ainda pode explorar os modelos.'; for (const b of [$('enviar'), $('msg'), ...$('sugestoes').children]) b.disabled = true; };
+  (async () => {
+    caixa.liga().catch(e => console.warn('guardados', e));
+    const sample = await window.claude?.use?.('sample'); if (!sample) return semIA();
+    agente = new Agente(sample, await sample.limits().catch(() => ({})), tela);
+  })().catch(semIA);
+
+  // ---------- quadro a quadro
+  let preso = null;
+  const rotulo = parado => {
+    const t = $('tag'), ln = $('linha'); if (!sel || !m) { t.hidden = true; ln.style.display = 'none'; return; }
+    t.hidden = false; ln.style.display = ''; 
+    if (!preso || preso.id !== sel || preso.m !== m || parado) {      // procura um ponto da peça que esteja à vista
+      const { f, u } = base(v.c.yaw, v.c.pitch), l = m.ancoras(sel, f.multiplyScalar(.8).addScaledVector(u, .5)), b = palco.getBoundingClientRect();
+      const ve = q => { const [x, y] = v.project(q[1]); return v.pick(b.left + x, b.top + y, 1) === sel; };
+      if (!(preso && preso.id === sel && preso.m === m && preso.a && ve([0, m.noMundo(sel, preso.a)]))) {
+        const alguns = l.filter((_, i) => i % Math.max(1, Math.floor(l.length / 24)) === 0), q = alguns.find(ve) || l[0]; preso = { id: sel, m, a: q ? q[0] : null };
+      }
+    }
+    const [x, y] = v.project(preso.a || m.fixo ? m.noMundo(sel, preso.a) : new T.Vector3()), W = palco.clientWidth, H = palco.clientHeight, w = t.offsetWidth;
+    const lx = Math.max(16, Math.min(W - w - 16, x > W / 2 ? x + 50 : x - 50 - w)), ly = Math.max(44, Math.min(H - 60, y - 80)), ax = Math.max(lx, Math.min(lx + w, x));
+    t.style.transform = `translate(${lx}px,${ly}px)`; ln.innerHTML = `<path d="M${ax} ${ly + 28}L${x} ${y}"/><circle cx="${x}" cy="${y}" r="3"/>`;
+  };
+  let ant = performance.now(), vivo = true, assenta = false;
+  const quadro = (agora, forca) => {
+    const dt = Math.min(.05, (agora - ant) / 1000), k = calmo ? 1 : 1 - Math.exp(-dt * 6); ant = agora; let mexe = false;
+    for (const i in at) { const d = alvo[i] - at[i]; if (d) { at[i] = Math.abs(d) > .0008 ? at[i] + d * k : alvo[i]; mexe = true; } }
+    if (mexe) m.pose(at);
+    if (anda) { tempo += dt; m.animar(tempo); }
     if (calmo) Object.assign(v.c, v.w);
-    if (v.step(dt)) v.dirty = true;
+    const move = v.step(dt); if (move) v.dirty = true;
     if (hov) { const id = v.pick(hov.clientX, hov.clientY); hov = null; if (id !== sobre) { sobre = id; v.canvas.style.cursor = id ? 'pointer' : ''; realce(); } }
-    const r = v.ringU;
-    if (transmitindo) {
-      const t = (agora - t0) / 1000, par = Math.floor(t / .3) % 2;
-      if (par !== parAtivo) { parAtivo = par; realce(); leitura.textContent = par ? '40,002 MHz · onda de 7,5 m' : '20,005 MHz · onda de 15 m'; }
-      if (ganho) ganho.gain.setTargetAtTime(par ? 0 : .09, ctx.currentTime, .006);
-      r.uT.value = calmo ? .4 : t * .55; r.uOn.value = 1; v.dirty = true;
-    } else if (r.uOn.value > .01) { r.uOn.value = calmo ? 0 : r.uOn.value * Math.exp(-dt * 7); v.dirty = true; }
-    if (sel === 'ventilador' && !calmo) { giro += dt * 9; obj.girar(giro); }
-    if (v.dirty || forca) { v.dirty = false; v.rings.position.copy(obj.centro('antenas')); v.draw(); rotulo(); }
+    if (v.dirty || forca) { v.dirty = false; v.draw(); rotulo(!move && !mexe && !anda); if (move || mexe) assenta = true; }
+    else if (assenta) { assenta = false; if (sel) rotulo(true); }
   };
-  obj.pose(at); angulo(); sincroniza(); enquadrar(); v.jump(); realce();
-  let vivo = true;
-  const laco = t => { if (!vivo) return; passo(t); requestAnimationFrame(laco); };
-  requestAnimationFrame(laco);
-  // usado pelos testes: para o laço e desenha a pose final de uma vez
-  window.sputnikTeste = { parar() { vivo = false; }, quadro() { Object.assign(at, alvo); obj.pose(at); v.jump(); passo(performance.now(), true); }, alvo, v, escolher, ligar, desligar, obj };
+  abrir(EX[0][2]);
+  const laco = t => { if (!vivo) return; quadro(t); requestAnimationFrame(laco); }; requestAnimationFrame(laco);
+  window.lcTeste = { parar() { vivo = false; }, quadro() { Object.assign(at, alvo); m.pose(at); v.jump(); quadro(performance.now(), true); }, abrir, EX, escolher, tela, alvo, get m() { return m; } };
 }

@@ -2,52 +2,79 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<title>Sputnik 1 em corte</title>
-<meta name="claude:search" content="Modelo 3D interativo do Sputnik 1 em português, desenhado como ilustração técnica de traço fino com destaque vermelho. A pessoa gira o satélite, abre a casca em corte, separa as peças em vista explodida, clica em cada componente para ler o que faz e segura um botão para ouvir o bip. Também: satélite, cutaway, exploded view, visualizador 3D.">
+<title>Life Constructor</title>
+<meta name="claude:search" content="Agente de IA em português que constrói objetos em 3D a partir de um pedido por texto. A pessoa digita um objeto, a IA pesquisa na web, modela peça por peça como ilustração técnica de traço fino e conversa sobre ele. Dá para girar, cortar, separar as peças, ver funcionando, clicar em cada componente e pedir mudanças. Também: visualizador 3D, vista explodida, cutaway, texto para 3D.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="app.css">
 </head>
 <body>
+<claude-header id="topo">
+  <strong>Life Constructor</strong>
+  <button id="abrirModelos" type="button">Modelos</button>
+  <button id="desfazer" type="button" hidden>Desfazer</button>
+</claude-header>
 <main id="palco">
-  <h1>Sputnik 1</h1>
-  <p id="modo">4 de outubro de 1957</p>
+  <h1 id="nome"></h1>
+  <p id="sub"></p>
   <svg id="linha" aria-hidden="true"></svg>
   <div id="tag" hidden></div>
-  <button id="tx" type="button">Segure para transmitir</button>
-  <div id="leitura" role="status">1 W · dois sinais alternados</div>
-  <div id="carregando">Este navegador não conseguiu abrir o desenho em 3D. Tente em outro navegador, com a aceleração gráfica ligada.</div>
+  <section id="ficha" hidden aria-live="polite">
+    <button id="fechar" type="button" aria-label="Fechar a ficha">×</button>
+    <h2 id="fNome"></h2><p id="fDado"></p><p id="fTxt"></p>
+    <p id="fAprox">Forma ou posição aproximada.</p>
+    <button id="perguntar" type="button">Perguntar sobre esta peça</button>
+  </section>
+  <div id="semgl">Este navegador não conseguiu abrir o desenho em 3D. Tente em outro, com a aceleração gráfica ligada.</div>
 </main>
 <div id="controles">
-  <label for="corte">Corte <input id="corte" type="range" min="0" max="100" value="85"></label>
-  <label for="explodir">Separar <input id="explodir" type="range" min="0" max="100" value="0"></label>
-  <button id="antenas" type="button" aria-pressed="false">Dobrar antenas</button>
-  <button id="inteiro" type="button" aria-pressed="false">Ver inteiro</button>
-  <button id="inicio" type="button">Voltar ao início</button>
+  <label for="corte" id="lCorte">Corte <input id="corte" type="range" min="0" max="100" value="100"></label>
+  <label for="separar">Separar <input id="separar" type="range" min="0" max="100" value="0"></label>
+  <button id="funcionar" type="button" aria-pressed="false">Funcionar</button>
+  <button id="inicio" type="button">Início</button>
 </div>
 <aside>
-  <div id="texto">
-    <div id="intro">
-      <h2>O primeiro satélite, por dentro</h2>
-      <p>Uma esfera de 58 cm e 83,6 kg, cheia de nitrogênio, com um rádio cercado de baterias.</p>
-      <p>Arraste para girar, use a roda ou dois dedos para aproximar e clique numa peça.</p>
-    </div>
-    <div id="ficha" hidden>
-      <h2 id="fNome"></h2><button id="fechar" type="button" aria-label="Fechar a ficha">×</button>
-      <p id="fDado"></p><p id="fTxt"></p>
-      <p id="fAprox">Posição e forma aproximadas: não achei medidas publicadas desta peça.</p>
-    </div>
+  <div role="tablist" id="abas">
+    <button role="tab" type="button" id="abaConversa" aria-controls="conversa" aria-selected="true">Conversa</button>
+    <button role="tab" type="button" id="abaPecas" aria-controls="pecas" aria-selected="false">Peças</button>
   </div>
-  <ul id="lista" aria-label="Peças"></ul>
-  <details>
-    <summary>Fontes e aproximações</summary>
-    <p>Medidas de <a href="https://thespacereview.com/article/3341/1">The Space Review</a>, <a href="https://mail.russianspaceweb.com/sputnik_design.html">RussianSpaceWeb</a> e <a href="https://en.wikipedia.org/wiki/Sputnik_1">Wikipedia</a>.</p>
-    <p>Em escala: esfera, cascas, bloco de baterias, transmissor e o comprimento e o ângulo das antenas.</p>
-    <p>Aproximados: arranjo das três baterias, comutador, sensores, ventilador, cabos, encaixes das antenas e qual par de antenas usa cada frequência. O tom do bip é uma representação do que se ouvia no receptor.</p>
-  </details>
+  <div id="conversa" role="tabpanel" aria-labelledby="abaConversa">
+    <div id="falas" aria-live="polite">
+      <div id="boasvindas">
+        <h2>O que vamos construir?</h2>
+        <p>Digite um objeto. Eu pesquiso, modelo em 3D e explico cada peça. Depois é só pedir mudanças ou tirar dúvidas.</p>
+        <div id="sugestoes"></div>
+      </div>
+    </div>
+    <form id="form">
+      <label class="oculto" for="msg">Mensagem</label>
+      <textarea id="msg" rows="2" maxlength="4000" placeholder="Ex.: telescópio Hubble"></textarea>
+      <div>
+        <label for="capricho" id="lCapricho"><input id="capricho" type="checkbox" checked> Mais detalhes, mais lento</label>
+        <button id="enviar" type="submit">Enviar</button>
+      </div>
+      <p id="aviso" hidden></p>
+    </form>
+  </div>
+  <div id="pecas" role="tabpanel" aria-labelledby="abaPecas" hidden>
+    <p id="resumo"></p>
+    <ul id="lista"></ul>
+    <p id="aprox"></p>
+    <div id="fontes"></div>
+  </div>
 </aside>
+<dialog id="modelos" aria-labelledby="mTit">
+  <button id="mFechar" type="button" aria-label="Fechar">×</button>
+  <h2 id="mTit">Modelos</h2>
+  <h3>Seus modelos</h3><p id="mNada">Os modelos que você criar ficam guardados aqui.</p><ul id="mMeus"></ul>
+  <h3>Exemplos</h3><ul id="mEx"></ul>
+</dialog>
 <script src="vendor/three.min.js"></script>
 <script src="js/viewer.js"></script>
+<script src="js/formas.js"></script>
+<script src="js/modelo.js"></script>
+<script src="js/exemplos.js"></script>
 <script src="js/sputnik.js"></script>
+<script src="js/agente.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
