@@ -76,3 +76,4 @@ dialog li{display:flex}dialog li button:first-child{flex:1;text-align:left;paddi
   #ficha{left:8px;bottom:8px;width:calc(100% - 16px);max-height:56%;padding:10px 14px 0}
 }
 @media(prefers-reduced-motion:reduce){.passo.vivo::before{animation:none}}
+.acao{align-self:flex-start;border:1px solid var(--acento);color:var(--acento);border-radius:4px}

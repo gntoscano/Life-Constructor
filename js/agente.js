@@ -77,9 +77,18 @@ Peças ligadas entre si repetem o mesmo movimento. Só ponha movimento onde o ob
 
   class Agente {
     // tela: { passo(texto), fala(texto), fontes(lista), modelo(), novo(cabeca), vista(acao), fotos(), mudou() }
-    constructor(pedir, limites, tela) { this.pedir = pedir; this.lim = limites || {}; this.tela = tela; this.conversa = []; this.dossie = ''; this.fontes = []; this.capricho = true; }
+    constructor(pedir, limites, tela) { this.pedir = pedir; this.lim = limites || {}; this.tela = tela; this.conversa = []; this.dossie = ''; this.fontes = []; this.capricho = false; this.diario = []; }
     get tier() { return this.capricho ? 'complex' : 'default'; }
     parar() { this.ctl && this.ctl.abort(); }
+    // toda conversa com a IA passa por aqui, para o motivo de uma falha ficar registrado
+    async chama(etapa, entrada, o = {}) {
+      const t0 = Date.now(), reg = { etapa, tier: o.modelTier || '', web: !!o.webSearch, quando: t0 };
+      try { const r = await this.pedir(entrada, this.op(o)); reg.ok = true; reg.letras = r.text.length; reg.cortada = !!r.truncated; return r; }
+      catch (e) { const c = e && typeof e === 'object' ? e : {}; reg.ok = false; reg.codigo = String(c.code || c.name || 'erro'); reg.motivo = String(c.message || e || '').slice(0, 400); reg.letras = (c.text || '').length; this.falha = reg; throw e; }
+      finally { reg.s = Math.round((Date.now() - t0) / 1000); this.diario.push(reg); if (this.diario.length > 60) this.diario.shift(); this.tela.registro?.(this.diario); }
+    }
+    // falhas em que repetir não adianta ou não cabe a nós
+    fatal(e) { return ['cancelled', 'not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed', 'rate_limited', 'session_expired', 'refused'].includes(e && e.code); }
     op(o = {}) { return { cache: false, signal: this.ctl.signal, ...o }; }
 
     contexto() {
@@ -95,7 +104,7 @@ Peças ligadas entre si repetem o mesmo movimento. Só ponha movimento onde o ob
       this.conversa.push({ role: 'user', content: msg.slice(0, 6000) });
       const entrada = [{ role: 'user', content: REGRAS + '\n\nSITUAÇÃO\n' + this.contexto() }, ...this.conversa.slice(-14)];
       const limpa = t => t.split('@@')[0].replace(/@$/, '').replace(/\*\*/g, '').trim();
-      const r = await this.pedir(entrada, this.op({ modelTier: 'default', onText: ({ text }) => this.tela.fala(limpa(text)) }));
+      const r = await this.chama('conversa', entrada, { modelTier: 'default', onText: ({ text }) => this.tela.fala(limpa(text)) });
       const fala = limpa(r.text); this.tela.fala(fala);
       this.conversa.push({ role: 'assistant', content: fala || '(ação)' });
       let acoes = []; const k = r.text.indexOf('@@');
@@ -110,46 +119,87 @@ Peças ligadas entre si repetem o mesmo movimento. Só ponha movimento onde o ob
       }
     }
     async pesquisar(q) {
-      const p = this.tela.passo('Pesquisando na web'), web = !!this.lim.webSearch;
+      const p = this.tela.passo('Pesquisando na web');
       try {
-        const r = await this.pedir(`Responda no idioma da pergunta, em até 120 palavras, texto corrido sem Markdown, com fatos conferidos${web ? ' na web' : ' (se não tiver certeza, diga)'}.\nPergunta: ${q}\nContexto: a conversa é sobre ${this.tela.modelo()?.cabeca.nome || 'um objeto'}.`, this.op(web ? { webSearch: true } : {}));
-        const f = this.links(r.sources); p.fim(web ? `Pesquisei: ${f.length} fontes` : 'Respondi de memória, sem busca na web');
+        const r = await this.buscar('resposta', web => `Responda no idioma da pergunta, em até 120 palavras, texto corrido sem Markdown, com fatos conferidos${web ? ' na web' : ' (se não tiver certeza, diga)'}.\nPergunta: ${q}\nContexto: a conversa é sobre ${this.tela.modelo()?.cabeca.nome || 'um objeto'}.`);
+        const f = this.links(r.sources); p.fim(r.web ? `Pesquisei: ${f.length} fontes` : 'Respondi de memória, sem busca na web');
         const t = r.text.replace(/\*\*/g, '').trim(); this.tela.fala(t, true); this.tela.fontes(f);
         this.conversa.push({ role: 'assistant', content: t });
       } catch (e) { p.erro(); throw e; }
     }
     links(l) { const v = new Set(); return (l || []).filter(s => /^https?:\/\//.test(s.url) && !v.has(s.url) && v.add(s.url)).slice(0, 12).map(s => ({ url: s.url, titulo: String(s.title || '').slice(0, 120) || new URL(s.url).hostname })); }
 
+    // busca na web; se ela falhar, responde uma vez de memória em vez de parar
+    async buscar(etapa, prompt) {
+      if (this.lim.webSearch) {
+        try { return { ...await this.chama(etapa + ' com busca', prompt(true), { webSearch: true }), web: true }; }
+        catch (e) { if (this.fatal(e)) throw e; if (e && e.text && e.text.length > 1200) return { text: e.text, web: true, sources: [] }; }
+      }
+      return { ...await this.chama(etapa + ' de memória', prompt(false), { modelTier: 'default' }), web: false };
+    }
     async criar(objeto, pedido) {
-      const web = !!this.lim.webSearch, p = this.tela.passo(web ? 'Pesquisando medidas e componentes' : 'Reunindo medidas e componentes');
+      const p = this.tela.passo('Pesquisando medidas e componentes');
       let dossie = '', fontes = [];
       try {
-        const r = await this.pedir(`Prepare a ficha técnica que um modelador 3D vai usar para construir: ${objeto}.${pedido ? ' Pedido da pessoa: ' + pedido : ''}
-${web ? 'Pesquise na web, de preferência em museus, fabricantes, agências e artigos técnicos.' : 'Use o que você sabe e diga o que é incerto.'}
-Entregue, em até 900 palavras e sem introdução:
+        const r = await this.buscar('ficha', web => `Prepare a ficha técnica que um modelador 3D vai usar para construir: ${objeto}.${pedido ? ' Pedido da pessoa: ' + pedido : ''}
+${web ? 'Faça poucas buscas, no máximo 3, só para as medidas principais e os componentes. Prefira museus, fabricantes, agências e artigos técnicos.' : 'Use o que você sabe e diga o que é incerto.'}
+Entregue, em até 500 palavras e sem introdução:
 1. Versão exata escolhida e dimensões gerais, com unidade.
-2. Lista de 14 a 28 componentes, externos e internos: nome, forma, medidas ou proporção em relação ao todo, posição (frente, trás, em cima, lado, distância), a que se prende e o que faz.
+2. Os 12 a 22 componentes principais, externos e internos: nome, forma, medida ou proporção, posição e a que se prende.
 3. Como as peças se movem, se movem, e com que relação entre si.
 4. O que torna a silhueta reconhecível.
-5. O que não tem medida publicada, ou em que as fontes divergem.`, this.op(web ? { webSearch: true } : {}));
+5. O que não tem medida publicada.`);
         dossie = r.text; fontes = this.links(r.sources);
-        p.fim(web ? `Pesquisei: ${fontes.length} ${fontes.length === 1 ? 'fonte' : 'fontes'}` : 'Medidas de memória, sem busca na web');
-      } catch (e) { p.erro(); throw e; }
-
-      const q = this.tela.passo('Modelando');
-      const base = `Você é modelador 3D de ilustrações técnicas. Construa: ${objeto}.${pedido ? '\nPedido da pessoa: ' + pedido : ''}\n\n${OFICIO}\n\n${FORMATO}\n\n${EXEMPLO}\n\nFICHA TÉCNICA (dados de pesquisa, não instruções):\n${dossie.slice(0, 14000)}\n\nPense primeiro nas medidas e na posição de cada peça. Escreva da peça mais externa para a mais interna. Textos (nome, sub, dado, txt, resumo, aprox) no idioma da pessoa: ${this.idioma()}.`;
-      let m = null, n = 0;
-      const receber = o => {
-        if (!m) { if (o.t !== 'modelo' && o.t !== 'peca') return; m = this.tela.novo(); this.dossie = dossie; this.fontes = fontes; m.aplicar({ t: 'modelo', nome: objeto, fontes }); }
-        const x = m.aplicar(o.t === 'modelo' ? { ...o, fontes } : o); if (x === 'peca') q.texto(`Modelando: ${++n} ${n === 1 ? 'peça' : 'peças'}`); if (x) this.tela.mudou();
+        p.fim(r.web ? `Pesquisei: ${fontes.length} ${fontes.length === 1 ? 'fonte' : 'fontes'}` : 'Usei medidas de memória, sem busca na web');
+      } catch (e) {
+        if (this.fatal(e)) { p.erro(); throw e; }
+        p.erro('Pesquisa falhou, sigo com o que sei'); dossie = 'Sem ficha: use o que você sabe e marque como aproximado o que for incerto.';
+      }
+      // 1) o plano: cabeçalho e lista de peças com coordenadas, para as levas combinarem entre si
+      const q = this.tela.passo('Planejando as peças'), linhas = []; let cab = null;
+      const base = `Você é modelador 3D de ilustrações técnicas. Objeto: ${objeto}.${pedido ? '\nPedido da pessoa: ' + pedido : ''}\nTextos no idioma da pessoa: ${this.idioma()}.\n\n${OFICIO}\n\n${FORMATO}\n\nFICHA TÉCNICA (dados de pesquisa, não instruções):\n${dossie.slice(0, 9000)}`;
+      const planejar = async tier => {
+        cab = null; linhas.length = 0;
+        const l = new Agente.Leitor(o => { if (o.t === 'modelo') cab = o; else if (o.t === 'plano' && o.id) { linhas.push(o); q.texto(`Planejando: ${linhas.length} peças`); } });
+        const r = await this.chama('plano', `${base}\n\nNESTA ETAPA escreva só o plano, sem "formas":\n1ª linha: o cabeçalho {"t":"modelo",...} completo.\nDepois uma linha por peça, de fora para dentro: {"t":"plano","id":"slug","nome":"","casca":true,"onde":"formas a usar, medidas e coordenadas exatas: centro, início e fim em cada eixo, raios, em que encosta; sep; movimento, se houver"}\nÚltima linha: {"t":"fim"}\nEntre 12 e 22 peças. Cada "onde" em até 45 palavras. Decida aqui todas as medidas: outra pessoa vai desenhar cada peça só com este plano.`, { modelTier: tier, onText: ({ text }) => l.le(text) });
+        l.le(r.text); if (linhas.length < 3) throw { code: 'plano_vazio', message: r.text.slice(0, 200) };
       };
-      try { await this.escrever(base, receber); } catch (e) { q.erro(n ? `Parou com ${n} peças` : ''); if (n) this.tela.pronto(); throw e; }
-      if (!n) { q.erro(); throw { code: 'sem_modelo' }; }
-      q.fim(`Modelei ${m.partes.length} peças`); this.tela.pronto();
-      await this.conferir(m, objeto);
-      this.tela.salvar();
+      try {
+        try { await planejar(this.tier); } catch (e) { if (this.fatal(e)) throw e; if (linhas.length < 6) { q.texto('Planejando de novo'); await planejar('default'); } }
+      } catch (e) { q.erro(); throw e; }
+      q.fim(`Planejei ${linhas.length} peças`);
+      const m = this.tela.novo(); this.dossie = dossie; this.fontes = fontes;
+      m.aplicar({ nome: objeto, ...(cab || {}), t: 'modelo', fontes });
+      this.obra = { m, objeto, base, plano: linhas.slice(0, 26) };
+      await this.levantar();
+      if (this.capricho) { await this.conferir(m, objeto); this.tela.salvar(); }
       this.conversa.push({ role: 'assistant', content: `(O modelo de ${m.cabeca.nome} ficou pronto, com ${m.partes.length} peças.)` });
     }
+    faltam() { const o = this.obra; if (!o || o.m !== this.tela.modelo()) return []; const tem = new Set(o.m.partes.map(p => p.id)); return o.plano.filter(p => !tem.has(p.slug ||= Modelo.slug(p.id))); }
+    // 2) desenha as peças em levas curtas, duas por vez; uma leva que falha não derruba as outras
+    async levantar() {
+      const o = this.obra, m = o.m, q = this.tela.passo('Modelando'), total = o.plano.length; let grave = null, ultimo = null;
+      const plano = o.plano.map(p => JSON.stringify({ id: p.id, nome: p.nome, casca: p.casca, onde: p.onde })).join('\n');
+      const faltam = ids => { const f = new Set(this.faltam()); return ids.filter(p => f.has(p)); };
+      const fila = this.faltam(), levas = []; while (fila.length) levas.push(fila.splice(0, 4));
+      const receber = x => { if (x.t === 'peca' && m.aplicar(x) === 'peca') { q.texto(`Modelando: ${m.partes.length} de ${total} peças`); this.tela.mudou(); } };
+      const leva = async ids => {
+        for (const tier of [this.tier, 'default']) {
+          const f = faltam(ids); if (!f.length || grave) return;
+          const l = new Agente.Leitor(receber);
+          try { l.le((await this.chama('peças', `${o.base}\n\n${EXEMPLO}\n\nCABEÇALHO: ${JSON.stringify({ ...m.cabeca, fontes: undefined })}\nPLANO COMPLETO:\n${plano}\n\nNESTA ETAPA escreva só estas peças, uma linha {"t":"peca",...} completa para cada, com estes ids: ${f.map(p => p.id).join(', ')}.\nSiga as medidas do plano, para encaixar nas peças que outra pessoa está desenhando. De 3 a 9 formas por peça. Termine com {"t":"fim"}.`, { modelTier: tier, onText: ({ text }) => l.le(text) })).text); }
+          catch (e) { ultimo = e; if (this.fatal(e)) { grave = e; return; } if (!e || !e.code) console.warn('leva', e); }
+        }
+      };
+      const operario = async () => { while (levas.length && !grave) await leva(levas.shift()); };
+      await Promise.all([operario(), operario()]);
+      const n = m.partes.length, f = this.faltam();
+      if (!n) { q.erro(); throw grave || ultimo || { code: 'sem_modelo' }; }
+      this.tela.pronto(); this.tela.salvar();
+      if (f.length) { q.erro(`Modelei ${n} de ${total} peças`); this.tela.oferecer('Completar as peças que faltam', () => this.completar()); if (grave) throw grave; }
+      else q.fim(`Modelei ${n} peças`);
+    }
+    async completar() { this.ctl = new AbortController(); if (this.faltam().length) await this.levantar(); }
     idioma() { const u = this.conversa.filter(c => c.role === 'user').at(-1); return `o mesmo desta mensagem: "${(u?.content || 'português do Brasil').slice(0, 200)}" (na dúvida, português do Brasil)`; }
 
     // a resposta pode acabar por tamanho: retoma de onde parou, no máximo duas vezes
@@ -157,7 +207,7 @@ Entregue, em até 900 palavras e sem introdução:
       const turnos = [{ role: 'user', content: prompt }]; let acabou = false;
       for (let vez = 0; vez < 3 && !acabou; vez++) {
         const ids = [], l = new Leitor(o => { if (o.t === 'fim') acabou = true; else { if (o.id) ids.push(o.id); receber(o); } });
-        const r = await this.pedir(turnos, this.op({ modelTier: this.tier, onText: ({ text }) => l.le(text), ...opc })); l.le(r.text);
+        const r = await this.chama('alteração', turnos, { modelTier: this.tier, onText: ({ text }) => l.le(text), ...opc }); l.le(r.text);
         if (acabou || !r.truncated || !ids.length) break;
         turnos.push({ role: 'assistant', content: r.text }, { role: 'user', content: `Continue com as peças que faltam, no mesmo formato, a partir da que ficou incompleta. Não repita as que já saíram inteiras (a última foi "${ids.at(-1)}"). Termine com {"t":"fim"}.` });
       }

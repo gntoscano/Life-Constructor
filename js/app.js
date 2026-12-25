@@ -93,8 +93,13 @@
       try { for (const x of JSON.parse(localStorage.getItem('lc-modelos') || '[]')) this.l.set(x.id, x); } catch (e) { /* sem armazenamento */ }
       this.mostra();
       const db = await window.claude?.use?.('db'), user = db && await claude.use('user'), id = user && await user.id(); if (!id) return;
-      this.col = db.collection('data/users/' + id);
+      this.col = db.collection('data/users/' + id); this.log = db.collection('data/users/' + id + '/lists/diagnostico').doc('d' + Date.now().toString(36));
       this.col.onSnapshot(s => { this.l = new Map(s.docs.map(d => [d.id, { id: d.id, ...d.data() }])); this.mostra(); }, () => {});
+    },
+    // motivo das falhas, só na área particular da pessoa
+    registro(d) {
+      this.diag = d; if (!this.log || this.gravando) return; this.gravando = true;
+      const x = JSON.stringify(d); this.log.set({ quando: Date.now(), chamadas: x }).catch(() => {}).then(() => { this.gravando = false; if (JSON.stringify(this.diag) !== x) this.registro(this.diag); });
     },
     async poe(x) {
       this.l.set(x.id, x); this.mostra();
@@ -140,7 +145,8 @@
     boas.hidden = agente.conversa.length > 0; falas.scrollTop = 1e9;
   };
   const tela = {
-    passo, modelo: () => m, salvar,
+    passo, modelo: () => m, salvar, registro: d => caixa.registro(d),
+    oferecer: (r, fn) => oferecer(r, () => trabalhar(fn)),
     estado: () => ({ corte: Math.round(alvo.c * 100), separar: Math.round(alvo.e * 100), peca: sel, funcionar: anda }),
     fala(t, nova) { if (nova || !fala) fala = poe(el('div', 'ia')); if (t) { fala.textContent = t; fala.classList.remove('espera'); } desce(); },
     fontes: l => l.length && poe(ligacoes(l)),
@@ -178,16 +184,21 @@
     sem_modelo: 'Não consegui montar esse modelo. Tente descrever o objeto com mais detalhes.', cancelled: 'Parei.'
   };
   let agente = null;
-  const enviar = async texto => {
+  const oferecer = (rotulo, fn) => { const b = poe(el('button', 'acao', rotulo)); b.type = 'button'; b.onclick = () => { if (construindo) return; b.remove(); fn(); }; desce(); };
+  const enviar = texto => {
     texto = texto.trim(); if (!texto || !agente || construindo) return;
-    construindo = true; agente.capricho = $('capricho').checked; boas.hidden = true; $('enviar').textContent = 'Parar'; aba('conversa');
-    poe(el('div', 'eu', texto)); fala = poe(el('div', 'ia espera', 'Pensando…')); falas.scrollTop = 1e9;
-    try { await agente.responder(texto); }
+    boas.hidden = true; poe(el('div', 'eu', texto)); fala = poe(el('div', 'ia espera', 'Pensando…')); falas.scrollTop = 1e9;
+    return trabalhar(() => agente.responder(texto), texto);
+  };
+  const trabalhar = async (fn, texto) => {
+    construindo = true; agente.falha = null; agente.capricho = $('capricho').checked; $('enviar').textContent = 'Parar'; aba('conversa');
+    try { await fn(); }
     catch (e) {
       const c = e && e.code; if (!c) console.error(e);
       for (const p of [...vivos]) p.erro();
       if (fala && fala.classList.contains('espera')) fala.remove();
-      poe(el('div', c === 'cancelled' ? 'passo' : 'ia erro', ERROS[c] || 'Algo falhou no caminho. Tente enviar de novo.'));
+      poe(el('div', c === 'cancelled' ? 'passo' : 'ia erro', ERROS[c] || 'A IA não conseguiu terminar esta etapa.'));
+      const d = agente.falha; if (c !== 'cancelled') { if (d) poe(el('div', 'passo', `Detalhe: ${d.etapa}, ${d.codigo}, ${d.s} s`)); if (texto && !agente.faltam().length) oferecer('Tentar de novo', () => enviar(texto)); }
       if (m && !m.fixo && !m.partes.length) abrir(EX[0][2]);
     }
     if (fala && fala.classList.contains('espera')) fala.remove();
