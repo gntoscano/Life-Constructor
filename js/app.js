@@ -149,6 +149,11 @@
     oferecer: (r, fn) => oferecer(r, () => trabalhar(fn)),
     estado: () => ({ corte: Math.round(alvo.c * 100), separar: Math.round(alvo.e * 100), peca: sel, funcionar: anda }),
     fala(t, nova) { if (nova || !fala) fala = poe(el('div', 'ia')); if (t) { fala.textContent = t; fala.classList.remove('espera'); } desce(); },
+    guardados: () => [...caixa.l.values()].map(x => String(x.nome || '').slice(0, 80)).filter(Boolean),
+    abrir(nome) {            // abre um modelo guardado sem perder a conversa atual
+      const x = [...caixa.l.values()].filter(x => x.nome === nome).sort((a, b) => (b.quando || 0) - (a.quando || 0))[0]; if (!x) return passo('Procurando').erro('Não achei esse modelo guardado');
+      try { abrir(JSON.parse(x.spec), x.id); agente.dossie = x.dossie || ''; } catch (e) { passo('Abrindo').erro('Não consegui abrir esse modelo'); }
+    },
     fontes: l => l.length && poe(ligacoes(l)),
     novo() { m = new Modelo(v); idAtual = null; sel = null; sobre = null; anda = false; tempo = 0; historico.length = 0; $('ficha').hidden = true; Object.assign(at, { e: 0, c: 0 }); Object.assign(alvo, at); angulo(m.vista.yaw, m.vista.pitch); return m; },
     mudou() { if (sel && !parte(sel)) escolher(null); m.pose(at); listar(); enquadrar(); realce(); sincroniza(); },
@@ -198,7 +203,7 @@
       for (const p of [...vivos]) p.erro();
       if (fala && fala.classList.contains('espera')) fala.remove();
       poe(el('div', c === 'cancelled' ? 'passo' : 'ia erro', ERROS[c] || 'A IA não conseguiu terminar esta etapa.'));
-      const d = agente.falha; if (c !== 'cancelled') { if (d) poe(el('div', 'passo', `Detalhe: ${d.etapa}, ${d.codigo}, ${d.s} s`)); if (texto && !agente.faltam().length) oferecer('Tentar de novo', () => enviar(texto)); }
+      const d = agente.falha; if (c !== 'cancelled') { if (d) poe(el('div', 'passo', `Detalhe: ${d.etapa}, ${d.codigo}, ${d.s} s`)); if (texto && !(m.partes.length && agente.faltam().length)) oferecer('Tentar de novo', () => enviar(texto)); }
       if (m && !m.fixo && !m.partes.length) abrir(EX[0][2]);
     }
     if (fala && fala.classList.contains('espera')) fala.remove();
