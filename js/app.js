@@ -1,148 +1,409 @@
 {
-  const $ = id => document.getElementById(id), M = window.SPUTNIK;
+  const $ = id => document.getElementById(id), T = THREE, D = Math.PI / 180;
   const calmo = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const palco = $('palco');
-  let v;
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const palco = $('palco'); let v;
   try { v = new Viewer(palco); } catch (e) { palco.classList.add('semgl'); throw e; }
-  const obj = M.montar(v);
 
-  // ---------- cores: vêm do CSS, nos dois temas
   const pintar = () => {
-    const s = getComputedStyle(document.body), n = document.createElement('i'); document.body.append(n);
+    const n = el('i'); document.body.append(n);
     const cor = k => { n.style.color = `var(--${k})`; return getComputedStyle(n).color; };
-    v.palette({ uPaper: cor('papel'), uInk: cor('traco'), uLit: cor('claro'), uShade: cor('sombra'), uAccent: cor('acento') });
-    n.remove();
+    v.palette({ uPaper: cor('papel'), uInk: cor('traco'), uLit: cor('claro'), uShade: cor('sombra'), uAccent: cor('acento') }); n.remove();
   };
-  pintar();
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', pintar);
+  pintar(); matchMedia('(prefers-color-scheme: dark)').addEventListener('change', pintar);
   new MutationObserver(pintar).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
   // ---------- estado
-  const alvo = { e: 0, c: .85, a: 1 }, at = { ...alvo };
-  let sel = null, sobre = null, inteiro = false;
-  const INTERNAS = ['radio', 'baterias', 'comutador', 'sensores', 'ventilador', 'parafusos'];
+  let m = null, idAtual = null, publico = null, assunto = null, sel = null, sobre = null, anda = false, tempo = 0, construindo = false;
+  const alvo = { e: 0, c: 0 }, at = { e: 0, c: 0 }, historico = [];
 
+  // ---------- câmera
+  const base = (yaw, pitch) => { const f = new T.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)), r = new T.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)); return { f, r, u: f.clone().cross(r) }; };
+  const caber = (pts, yaw, pitch, folga = .84) => {
+    const { f, r, u } = base(yaw, pitch), meio = a => { let x = 1e9, y = -1e9; for (const p of pts) { const k = p.dot(a); x = Math.min(x, k); y = Math.max(y, k); } return (x + y) / 2; };
+    const c = r.clone().multiplyScalar(meio(r)).addScaledVector(u, meio(u)).addScaledVector(f, meio(f)); let dist = 4;
+    for (const p of pts) { const w = p.clone().sub(c); dist = Math.max(dist, Math.abs(w.dot(r)) / v.tan.x / folga + w.dot(f), Math.abs(w.dot(u)) / v.tan.y / folga + w.dot(f)); }
+    return { x: c.x, y: c.y, z: c.z, dist: Math.min(108, dist), yaw, pitch, sx: 0, sy: 0 };
+  };
   const enquadrar = () => {
-    const w = v.w, e = alvo.e;
-    let p, hw, hh;
+    if (!m) return;
+    const pts = m.cantos(alvo.e, sel); if (sel && m.fixo) m.pose(at); if (!pts.length) return;
+    const k = caber(pts, v.w.yaw, v.w.pitch);
     if (sel) {
-      p = centroFinal(sel);
-      const r = { antenas: 7, escudo: 4, frente: 4.2, tras: 4.2, baterias: 3.5, radio: 3.2, parafusos: 3.8 }[sel] || 3;
-      hw = hh = r;
-    } else if (inteiro) { p = new THREE.Vector3(0, -9.5 + e * 6, 0); hw = 15.5 + 3 * e; hh = 18; }
-    else { p = new THREE.Vector3(0, -.9 + e * 3.6, 0); hw = 4.7 + e * 7.2; hh = 4.1 + e * 3.6; }
-    if (!sel) p.applyEuler(v.root.rotation);
-    Object.assign(w, { x: p.x, y: p.y, z: p.z, dist: v.fit(hw, hh) }); v.dirty = true;
-  };
-  // centro da peça na pose para a qual o desenho está indo
-  const centroFinal = id => { obj.pose(alvo); const p = obj.centro(id); obj.pose(at); return p; };
-  const angulo = (yaw = .42, pitch = .3) => { v.w.yaw = Math.round((v.w.yaw - yaw) / (2 * Math.PI)) * 2 * Math.PI + yaw; v.w.pitch = pitch; };
-
-  // ---------- lista e ficha
-  $('lista').innerHTML = M.partes.map(p => `<li><button type="button" data-p="${p.id}" aria-pressed="false">${p.nome}</button></li>`).join('');
-  const botoes = [...document.querySelectorAll('[data-p]')];
-  const parte = id => M.partes.find(p => p.id === id);
-  const realce = () => {
-    const vis = sel || null, on = Math.max(0, parAtivo);   // par 0 = 20 MHz, hastes longas
-    v.highlight(m => {
-      if (transmitindo && (obj.hastes[2 - on * 2].h === m || obj.hastes[3 - on * 2].h === m)) return 1;
-      if (m.userData.part === vis) return 1;
-      return !vis && m.userData.part === sobre ? .45 : 0;
-    }, vis ? 1 : 0);
-  };
-  const escolher = id => {
-    sel = id === sel ? null : id;
-    botoes.forEach(b => b.setAttribute('aria-pressed', b.dataset.p === sel));
-    const p = sel && parte(sel);
-    $('ficha').hidden = !p; $('intro').hidden = !!p;
-    if (p) {
-      $('fNome').textContent = p.nome; $('fDado').textContent = p.dado; $('fTxt').textContent = p.txt; $('fAprox').hidden = !p.aprox;
-      if (INTERNAS.includes(sel) && alvo.c < .85 && alvo.e < .5) alvo.c = .85;
-      if (p.vista) { alvo.e = Math.max(alvo.e, p.vista.e); angulo(p.vista.yaw, p.vista.pitch); }
-      else if (INTERNAS.includes(sel) && alvo.e < .5) angulo();
-      const b = botoes.find(b => b.dataset.p === sel), l = $('lista');
-      if (l.scrollWidth > l.clientWidth) l.scrollTo({ left: b.offsetLeft - 16, behavior: calmo ? 'auto' : 'smooth' });
+      k.dist = Math.max(k.dist * 1.5, caber(m.cantos(alvo.e), v.w.yaw, v.w.pitch).dist * .42);
+      const f = $('ficha');      // no computador a ficha fica sobre o desenho: a peça vai para o espaço livre ao lado ou acima dela
+      if (!f.hidden && palco.contains(f)) { const W = palco.clientWidth, H = palco.clientHeight, x = (f.offsetLeft + f.offsetWidth) / W, y = (H - f.offsetTop) / H; if (x < .6) { k.sx = x; k.dist /= Math.max(.6, 1 - x); } else { k.sy = y; k.dist /= Math.max(.5, 1 - y); } }
     }
-    $('tag').textContent = p ? p.nome : '';
+    Object.assign(v.w, k); v.dirty = true;
+  };
+  const angulo = (yaw, pitch) => { v.w.yaw = Math.round((v.w.yaw - yaw) / (2 * Math.PI)) * 2 * Math.PI + yaw; v.w.pitch = Math.min(1.45, Math.max(-1.45, pitch)); };
+
+  // ---------- peças
+  const parte = id => m && m.partes.find(p => p.id === id);
+  const realce = () => v.highlight(x => x.userData.part === sel ? 1 : !sel && x.userData.part === sobre ? .45 : 0, sel ? 1 : 0);
+  // no celular a ficha ocupa o painel de baixo, para não cobrir a peça
+  const estreita = matchMedia('(max-width:820px)'), casaFicha = () => { (estreita.matches ? document.querySelector('aside') : palco).append($('ficha')); if (m) enquadrar(); };
+  estreita.addEventListener('change', () => casaFicha());
+  const escolher = (id, daIA = false) => {
+    const p = id && id !== sel ? parte(id) : null; sel = p ? p.id : null;
+    for (const b of $('lista').querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.p === sel);
+    $('ficha').hidden = !p || (daIA && (estreita.matches || aula.ativa)); $('ficha').scrollTop = 0; $('tag').textContent = p ? p.nome : '';
+    if (p) {
+      $('fNome').textContent = p.nome; $('fDado').textContent = p.dado; $('fTxt').textContent = p.txt; $('fAprox').hidden = !p.aprox; $('perguntar').hidden = !agente;
+      if (!p.casca && m.temCorte && alvo.c < .85 && alvo.e < .4) alvo.c = 1;
+    }
     sincroniza(); enquadrar(); realce();
   };
+  const listar = () => {
+    $('nome').textContent = m.cabeca.nome || ''; $('sub').textContent = m.cabeca.sub || '';
+    $('resumo').textContent = m.cabeca.resumo || ''; $('aprox').textContent = m.cabeca.aprox || '';
+    $('lista').replaceChildren(...m.partes.map(p => { const li = el('li'), b = el('button'); b.type = 'button'; b.dataset.p = p.id; b.setAttribute('aria-pressed', p.id === sel); b.append(p.nome, el('span', '', p.dado)); li.append(b); return li; }));
+    $('fontes').replaceChildren(...(m.cabeca.fontes?.length ? [ligacoes(m.cabeca.fontes)] : []));
+    $('lCorte').hidden = !m.temCorte; $('funcionar').hidden = !m.temMov;
+  };
+  const ligacoes = l => {
+    const d = el('details', 'links'), u = el('ul'); d.append(el('summary', '', `Fontes (${l.length})`), u);
+    for (const f of l) { if (!/^https?:\/\//.test(f.url)) continue; const li = el('li'), a = el('a', '', f.titulo || f.url); a.href = f.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; li.append(a); u.append(li); }
+    return d;
+  };
   $('lista').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) escolher(b.dataset.p); });
-  $('fechar').addEventListener('click', () => escolher(sel));
-  v.onpick = e => { const id = v.pick(e.clientX, e.clientY, e.pointerType === 'mouse' ? 4 : 9); if (id) { if (id !== sel) escolher(id); } else if (sel) escolher(sel); };
+  $('fechar').addEventListener('click', () => escolher(null));
+  v.onpick = e => { const id = v.pick(e.clientX, e.clientY, e.pointerType === 'mouse' ? 4 : 9); if (aula.toque(id)) return; if (id) { if (id !== sel) escolher(id); else if ($('ficha').hidden) { $('ficha').hidden = false; enquadrar(); } } else if (sel) escolher(null); };
   let hov = null; v.onhover = e => { hov = e; };
   v.canvas.addEventListener('pointerleave', () => { hov = null; if (sobre) { sobre = null; realce(); } });
 
   // ---------- controles
-  const sincroniza = () => {
-    $('corte').value = alvo.c * 100; $('explodir').value = alvo.e * 100;
-    $('antenas').setAttribute('aria-pressed', alvo.a < .5); $('inteiro').setAttribute('aria-pressed', inteiro);
-  };
+  const sincroniza = () => { $('corte').value = alvo.c * 100; $('separar').value = alvo.e * 100; $('funcionar').setAttribute('aria-pressed', anda); $('funcionar').textContent = anda ? 'Parar' : 'Funcionar'; $('desfazer').hidden = !historico.length; };
   $('corte').addEventListener('input', e => { alvo.c = e.target.value / 100; v.dirty = true; });
-  $('explodir').addEventListener('input', e => { alvo.e = e.target.value / 100; enquadrar(); });
-  $('antenas').addEventListener('click', () => { alvo.a = alvo.a < .5 ? 1 : 0; sincroniza(); v.dirty = true; });
-  $('inteiro').addEventListener('click', () => { inteiro = !inteiro; if (sel) escolher(sel); sincroniza(); enquadrar(); });
-  $('inicio').addEventListener('click', () => { Object.assign(alvo, { e: 0, c: .85, a: 1 }); inteiro = false; if (sel) escolher(sel); angulo(); sincroniza(); enquadrar(); });
-  addEventListener('keydown', e => { if (e.key === 'Escape' && sel) escolher(sel); });
+  $('separar').addEventListener('input', e => { alvo.e = e.target.value / 100; enquadrar(); });
+  $('funcionar').addEventListener('click', () => { anda = !anda; sincroniza(); });
+  const inicio = () => { alvo.e = 0; alvo.c = m.temCorte ? 1 : 0; sel = null; escolher(null); angulo(m.vista.yaw, m.vista.pitch); sincroniza(); enquadrar(); };
+  $('inicio').addEventListener('click', () => { anda = false; tempo = 0; m.animar(0); inicio(); });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && sel && !$('modelos').open) escolher(null); });
   v.onresize = () => enquadrar();
 
-  // ---------- segurar para transmitir: 0,3 s em cada frequência, uma de cada vez
-  let transmitindo = false, parAtivo = 0, t0 = 0, ctx, ganho;
-  const tx = $('tx'), leitura = $('leitura'), PADRAO = leitura.textContent;
-  const ligar = () => {
-    if (transmitindo) return; transmitindo = true; t0 = performance.now(); parAtivo = -1; tx.classList.add('on');
-    try {
-      ctx ||= new (window.AudioContext || window.webkitAudioContext)(); ctx.resume();
-      const o = ctx.createOscillator(); ganho = ctx.createGain(); ganho.gain.value = 0; ganho.o = o;
-      o.frequency.value = 1450; o.connect(ganho).connect(ctx.destination); o.start();
-    } catch (e) { ganho = null; }
-    v.dirty = true;
+  // ---------- abrir modelos
+  const montar = spec => {
+    if (spec.fixo) return new SputnikPronto(v);
+    const o = new Modelo(v); o.aplicar({ t: 'modelo', ...spec.cabeca }); for (const p of spec.pecas || []) o.aplicar({ t: 'peca', ...p }); o.aula = spec.aula; return o;
   };
-  const desligar = () => {
-    if (!transmitindo) return; transmitindo = false; tx.classList.remove('on'); leitura.textContent = PADRAO;
-    if (ganho) { ganho.gain.setTargetAtTime(0, ctx.currentTime, .01); ganho.o.stop(ctx.currentTime + .1); ganho = null; }
-    parAtivo = 0; realce();
+  const abrir = (spec, id = null, pub = null) => {
+    aula.sai(true); m = montar(spec); idAtual = id; publico = pub; sobreQue(null); anda = false; tempo = 0; sel = null; historico.length = 0;
+    Object.assign(at, { e: 0, c: m.temCorte ? 1 : 0 }); Object.assign(alvo, at); m.pose(at); listar(); inicio(); v.jump(); bib.mudou(pub);
   };
-  tx.addEventListener('pointerdown', e => { if (e.button === 0) { tx.setPointerCapture(e.pointerId); ligar(); } });
-  for (const k of ['pointerup', 'pointercancel', 'blur']) tx.addEventListener(k, desligar);
-  tx.addEventListener('contextmenu', e => e.preventDefault());
-  tx.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); ligar(); } });
-  tx.addEventListener('keyup', desligar);
-  addEventListener('blur', desligar);
+  // modelos que vêm com o app; as peças entram na busca da biblioteca
+  const EX = [['hubble', 'espaco', EXEMPLOS.hubble], ['motor', 'maquinas', EXEMPLOS.motor], ['olho', 'corpo', EXEMPLOS.olho], ['garrafa', 'casa', EXEMPLOS.garrafa],
+    ['sputnik', 'espaco', { fixo: 'sputnik', cabeca: { nome: 'Sputnik 1', sub: '4 de outubro de 1957' }, pecas: [{ nome: 'satélite antena bateria transmissor' }] }]]
+    .map(([id, cat, spec]) => ({ id, cat, spec, nome: spec.cabeca.nome, sub: spec.cabeca.sub, mini: `img/${id}.jpg`, busca: spec.pecas.map(p => p.nome).join(' ') }));
 
-  // ---------- quadro a quadro (só desenha quando algo muda)
-  const rotulo = () => {
-    const el = $('tag'), ln = $('linha');
-    if (!sel) { el.hidden = true; ln.style.display = 'none'; return; }
-    el.hidden = false; ln.style.display = '';
-    const [x, y] = v.project(obj.ancora(sel)), W = palco.clientWidth, H = palco.clientHeight, w = el.offsetWidth;
-    const lx = Math.max(16, Math.min(W - w - 16, x > W / 2 ? x + 60 : x - 60 - w)), ly = Math.max(64, Math.min(H - 90, y - 90));
-    el.style.transform = `translate(${lx}px,${ly}px)`;
-    const ax = Math.max(lx, Math.min(lx + w, x));
-    ln.innerHTML = `<path d="M${ax} ${ly + 30}L${x} ${y}"/><circle cx="${x}" cy="${y}" r="3"/>`;
+  // ---------- biblioteca pública e links (js/biblioteca.js)
+  const bib = new Biblioteca({
+    prontos: EX, meus: () => caixa.lista(), atual: () => ({ id: idAtual, pub: publico }), ocupado: () => construindo,
+    abrir(spec, { pub, dossie = '', manter }) { abrir(spec, null, pub); if (!agente) dossieEspera = dossie; else if (manter) agente.dossie = dossie; else zeraConversa({ dossie }); },
+    abrirMeu: x => abrirMeu(x), apagar: id => { caixa.tira(id).catch(() => {}); if (id === idAtual) { idAtual = null; bib.cabecalho(); } },
+    soltar() { publico = null; bib.mudou(null); }, criar: t => enviar(t, [], true)
+  });
+  let dossieEspera = '';
+
+  // ---------- guardar: na conta da pessoa (db) ou, sem ela, neste navegador
+  const caixa = {
+    col: null, l: new Map(),
+    async liga() {
+      try { for (const x of JSON.parse(localStorage.getItem('lc-modelos') || '[]')) this.l.set(x.id, x); } catch (e) { /* sem armazenamento */ }
+      this.mostra();
+      const db = await window.claude?.use?.('db'), user = db && await claude.use('user'); bib.liga(db, user).catch(e => console.warn('biblioteca', e));
+      const id = user && await user.id(); if (!id) return;
+      this.col = db.collection('data/users/' + id); this.log = db.collection('data/users/' + id + '/lists/diagnostico').doc('d' + Date.now().toString(36));
+      this.and = db.collection('data/users/' + id + '/lists/andamento').doc('atual'); if (this.ras) this.rascunhoJa();
+      this.col.onSnapshot(s => { this.l = new Map(s.docs.map(d => [d.id, { id: d.id, ...d.data() }])); this.mostra(); }, () => {});
+    },
+    // motivo das falhas, só na área particular da pessoa
+    registro(d) {
+      this.diag = d; if (!this.log || this.gravando) return; this.gravando = true;
+      const x = JSON.stringify(d); this.log.set({ quando: Date.now(), chamadas: x }).catch(() => {}).then(() => { this.gravando = false; if (JSON.stringify(this.diag) !== x) this.registro(this.diag); });
+    },
+    // criação em andamento: neste navegador na hora, na conta a cada poucos segundos
+    rascunho(r) {
+      const x = r ? { quando: Date.now(), dados: JSON.stringify({ ...r, fotos: undefined }) } : { quando: Date.now(), dados: '' }; this.ras = x;
+      try { localStorage.setItem('lc-andamento', JSON.stringify(x)); } catch (e) { /* sem armazenamento */ }
+      clearTimeout(this.rasT); const falta = r ? Math.max(0, 4000 - (Date.now() - (this.rasQ || 0))) : 0; this.rasT = setTimeout(() => this.rascunhoJa(), falta);
+    },
+    rascunhoJa() {
+      const x = this.ras; clearTimeout(this.rasT); if (!x || !this.and || this.rasG || this.rasF === x) return; this.rasG = true; this.rasQ = Date.now();
+      this.and.set(x).catch(e => console.warn('andamento', e)).then(() => { this.rasG = false; this.rasF = x; if (this.ras !== x) this.rascunhoJa(); });
+    },
+    async parado() {        // a criação que ficou pela metade na última visita, se houver
+      const l = []; try { l.push(JSON.parse(localStorage.getItem('lc-andamento'))); } catch (e) { /* sem armazenamento */ }
+      if (this.and) try { const d = await this.and.get(); if (d.exists) l.push(d.data()); } catch (e) { console.warn('andamento', e); }
+      const x = l.filter(Boolean).sort((a, b) => b.quando - a.quando)[0]; if (!x || !x.dados || Date.now() - x.quando > 3 * 864e5) return null;
+      try { return JSON.parse(x.dados); } catch (e) { return null; }
+    },
+    async poe(x) {
+      this.l.set(x.id, x); this.mostra();
+      if (this.col) { const { id, ...r } = x; await this.col.doc(id).set(r); }
+      else localStorage.setItem('lc-modelos', JSON.stringify([...this.l.values()].slice(-30)));
+    },
+    async tira(id) { this.l.delete(id); this.mostra(); if (this.col) await this.col.doc(id).delete(); else localStorage.setItem('lc-modelos', JSON.stringify([...this.l.values()])); },
+    lista() { return [...this.l.values()].sort((a, b) => (b.quando || 0) - (a.quando || 0)); },
+    mostra() { bib.desenha(); bib.cabecalho(); }
   };
-  let ant = performance.now(), giro = 0;
-  const passo = (agora, forca) => {
-    const dt = Math.min(.05, (agora - ant) / 1000); ant = agora;
-    let mexe = false; const k = calmo ? 1 : 1 - Math.exp(-dt * 6);
-    for (const i in at) { const d = alvo[i] - at[i]; if (Math.abs(d) > .0008) { at[i] += d * k; mexe = true; } else if (d) { at[i] = alvo[i]; mexe = true; } }
-    if (mexe) obj.pose(at);
+  // foto pequena do modelo em corte, sempre em papel claro
+  const miniatura = () => {
+    const g = { ...v.c }, s = sel; sel = null; realce(); m.pose({ e: 0, c: m.temCorte ? 1 : 0 });
+    v.palette({ uPaper: '#fbfbf9', uInk: '#2a2b2c', uLit: '#ffffff', uShade: '#c9c9c2', uAccent: '#dc2f36' });
+    const pts = m.cantos(0), W = 360, H = 240, k = document.createElement('canvas'), x = k.getContext('2d'); k.width = W; k.height = H; x.fillStyle = '#fbfbf9'; x.fillRect(0, 0, W, H);
+    if (pts.length) {
+      Object.assign(v.c, caber(pts, m.vista.yaw, m.vista.pitch, .92)); v.draw();
+      const q = pts.map(p => v.project(p)), xs = q.map(p => p[0]), ys = q.map(p => p[1]), f = v.canvas.width / palco.clientWidth;
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), w = Math.max(x1 - x0, (y1 - y0) * W / H) * 1.1, h = w * H / W;
+      x.imageSmoothingQuality = 'high'; x.drawImage(v.canvas, ((x0 + x1 - w) / 2) * f, ((y0 + y1 - h) / 2) * f, w * f, h * f, 0, 0, W, H);
+    }
+    sel = s; Object.assign(v.c, g); pintar(); m.pose(at); realce(); v.dirty = true;
+    return k.toDataURL('image/jpeg', .8);
+  };
+  const abrirMeu = x => {
+    abrir(JSON.parse(x.spec), x.id); zeraConversa(x);
+    if (!x.mini) { try { caixa.poe({ ...x, mini: miniatura(), sub: String(m.cabeca.sub || '').slice(0, 80) }).catch(() => {}); } catch (e) { console.warn('miniatura', e); } }
+  };
+  const salvar = async () => {
+    if (!m || m.fixo) return;
+    idAtual ||= 'm' + Date.now().toString(36); publico = null; bib.mudou(null);      // mudar um modelo da biblioteca cria uma cópia particular
+    let mini = ''; try { mini = miniatura(); } catch (e) { console.warn('miniatura', e); }
+    try { await caixa.poe({ id: idAtual, nome: String(m.cabeca.nome || 'Modelo').slice(0, 80), quando: Date.now(), mini, sub: String(m.cabeca.sub || '').slice(0, 80), cat: String(m.cabeca.categoria || ''), spec: JSON.stringify(m.spec), dossie: (agente?.dossie || '').slice(0, 14000), conversa: JSON.stringify((agente?.conversa || []).slice(-20)) }); }
+    catch (e) { console.warn('salvar', e); passo('Não consegui guardar o modelo').erro('Não consegui guardar o modelo'); }
+  };
+  // ---------- conversa
+  const falas = $('falas'), boas = $('boasvindas');
+  const poe = n => { const perto = falas.scrollHeight - falas.scrollTop - falas.clientHeight < 120; falas.append(n); if (perto) falas.scrollTop = 1e9; return n; };
+  const desce = () => { if (falas.scrollHeight - falas.scrollTop - falas.clientHeight < 160) falas.scrollTop = 1e9; };
+  const passo = t => {
+    const n = poe(el('div', 'passo vivo')), s = n.appendChild(el('span', '', t)), t0 = Date.now(); let txt = t;
+    const mostra = () => { const seg = Math.floor((Date.now() - t0) / 1000); s.textContent = txt + (seg > 4 ? ` · ${seg} s` : ''); };
+    const r = setInterval(mostra, 1000), fim = (c, x) => { clearInterval(r); n.className = 'passo ' + c; s.textContent = x; vivos.delete(o); desce(); };
+    const o = { texto(x) { txt = x; mostra(); }, fim: x => fim('feito', x), erro: x => fim('', x || txt + ': interrompido') }; vivos.add(o); return o;
+  };
+  const vivos = new Set(); let fala = null, depois = null;
+  const zeraConversa = x => {
+    falas.replaceChildren(boas); if (!agente) return;
+    agente.conversa = []; agente.fotos = []; agente.dossie = x?.dossie || ''; try { agente.conversa = JSON.parse(x?.conversa || '[]'); } catch (e) { /* conversa antiga ilegível */ }
+    for (const c of agente.conversa) if (!/^\(/.test(c.content)) falas.append(el('div', c.role === 'user' ? 'eu' : 'ia', c.content));
+    boas.hidden = agente.conversa.length > 0; falas.scrollTop = 1e9;
+  };
+  // ---------- tela apagada, outro aplicativo, rede que cai
+  // O navegador do celular corta a ligação com a IA quando a página some. Enquanto há trabalho, pede para a
+  // tela ficar acesa; se mesmo assim a página sumir, espera ela voltar e refaz só a etapa interrompida.
+  let sumiu = 0, bate = Date.now(), trava = null, vigilia = '', retorno = null;
+  const acordada = async () => {
+    if (!(construindo || aula.ativa) || document.hidden || (trava && !trava.released)) return;
+    try { trava = await navigator.wakeLock.request('screen'); vigilia = 'sim'; if (!construindo && !aula.ativa) dormir(); } catch (e) { vigilia = String(e?.name || 'sem suporte'); }
+  };
+  const dormir = () => { if (construindo || aula.ativa) return; trava?.release().catch(() => {}); trava = null; };
+  document.addEventListener('visibilitychange', () => { sumiu = Date.now(); if (document.hidden) caixa.rascunhoJa(); else acordada(); });
+  addEventListener('pagehide', () => caixa.rascunhoJa()); for (const n of ['online', 'offline']) addEventListener(n, () => { sumiu = Date.now(); });
+  setInterval(() => { const n = Date.now(); if (n - bate > 15000 && !document.hidden) sumiu = n; bate = n; }, 1000);      // relógio parado: o aparelho dormiu
+  const dorme = t => new Promise(r => setTimeout(r, t));
+  const voltar = async (t0, sinal, rede) => {
+    if (Date.now() - bate > 15000) sumiu = Date.now();
+    if (!(document.hidden || !navigator.onLine || sumiu > t0 - 8000)) { if (!rede) return false; await dorme(4000); if (sinal.aborted) throw { code: 'cancelled' }; return true; }
+    retorno ||= (async () => {
+      const p = passo('A conexão caiu. Continuo assim que você voltar');
+      do { while ((document.hidden || !navigator.onLine) && !sinal.aborted) await dorme(400); await dorme(1500); } while ((document.hidden || !navigator.onLine) && !sinal.aborted);
+      if (!sinal.aborted) p.fim('A conexão caiu e eu continuei de onde parei');
+    })().finally(() => { retorno = null; });
+    await retorno; if (sinal.aborted) throw { code: 'cancelled' }; return true;
+  };
+  const tela = {
+    volta: voltar, sinais: () => ({ telaAcesa: vigilia }),
+    rascunho() { const r = agente.rascunho(); if (r && agente.obra?.ras === r && agente.obra.m === m && idAtual) r.id = idAtual; caixa.rascunho(r); },
+    passo, modelo: () => m, salvar, registro: d => caixa.registro(d),
+    oferecer: (r, fn) => oferecer(r, () => trabalhar(fn)),
+    estado: () => ({ corte: Math.round(alvo.c * 100), separar: Math.round(alvo.e * 100), peca: sel, funcionar: anda }),
+    fala(t, nova) { if (nova || !fala) fala = poe(el('div', 'ia')); if (t) { fala.textContent = t; fala.classList.remove('espera'); } desce(); },
+    guardados: () => [...new Set([...caixa.lista(), ...bib.todos()].map(x => String(x.nome || '').slice(0, 80)))].filter(Boolean),
+    async abrir(nome) {      // abre um modelo pronto sem perder a conversa atual
+      const x = caixa.lista().find(x => x.nome === nome), y = !x && bib.todos().find(x => x.nome === nome); if (!x && !y) return passo('Procurando').erro('Não achei esse modelo guardado');
+      if (y) { if (!await bib.abre(y.id, true)) passo('Abrindo').erro('Não consegui abrir esse modelo'); return; }
+      try { abrir(JSON.parse(x.spec), x.id); agente.dossie = x.dossie || ''; } catch (e) { passo('Abrindo').erro('Não consegui abrir esse modelo'); }
+    },
+    sugerir: t => { const b = poe(el('button', 'acao', t)); b.type = 'button'; b.onclick = () => { if (construindo) return; b.remove(); enviar(t); }; desce(); },
+    async recortar(f, [x0, y0, x1, y1]) {      // área em %, com folga
+      const img = await createImageBitmap(f.grande || f.blob), W = img.width, H = img.height, g = .05 * Math.max((x1 - x0) * W, (y1 - y0) * H) / 100;
+      const a = Math.max(0, x0 * W / 100 - g), b = Math.max(0, y0 * H / 100 - g), w = Math.min(W, x1 * W / 100 + g) - a, h = Math.min(H, y1 * H / 100 + g) - b;
+      const k = document.createElement('canvas'); k.width = Math.round(w); k.height = Math.round(h); k.getContext('2d').drawImage(img, a, b, w, h, 0, 0, k.width, k.height); img.close();
+      return new Promise(r => reduz(k, 1500).toBlob(r, 'image/jpeg', .9));
+    },
+    fontes: l => l.length && poe(ligacoes(l)),
+    aula: pedido => { depois = () => aula.abrir(pedido); },
+    novo(id = null) { aula.sai(true); m = new Modelo(v); idAtual = id; publico = null; sobreQue(null); bib.mudou(null); sel = null; sobre = null; anda = false; tempo = 0; historico.length = 0; $('ficha').hidden = true; Object.assign(at, { e: 0, c: 0 }); Object.assign(alvo, at); angulo(m.vista.yaw, m.vista.pitch); return m; },
+    mudou() { m.aula = null; if (sel && !parte(sel)) escolher(null); m.pose(at); listar(); enquadrar(); realce(); sincroniza(); },
+    pronto(manter) { if (!manter) inicio(); else { m.pose(at); listar(); enquadrar(); realce(); sincroniza(); } },
+    guardar(s) { historico.push(s); if (historico.length > 20) historico.shift(); sincroniza(); },
+    restaurar(s) { m = montar(s); if (sel && !parte(sel)) { sel = null; $('ficha').hidden = true; } m.pose(at); listar(); enquadrar(); realce(); sincroniza(); },
+    vista(a) {
+      const n = (x, d) => Number.isFinite(+x) && x !== null && x !== '' ? +x : d;
+      if ('peca' in a && a.peca !== sel) escolher(parte(a.peca) ? a.peca : null, true);
+      if ('corte' in a && m.temCorte) alvo.c = Math.min(1, Math.max(0, n(a.corte, alvo.c * 100) / 100));
+      if ('separar' in a) alvo.e = Math.min(1, Math.max(0, n(a.separar, alvo.e * 100) / 100));
+      if ('yaw' in a || 'pitch' in a) angulo(n(a.yaw, v.w.yaw / D) * D, n(a.pitch, v.w.pitch / D) * D);
+      if ('funcionar' in a && m.temMov) anda = !!a.funcionar;
+      sincroniza(); enquadrar();
+    },
+    async fotos() {          // quatro vistas do desenho, para a IA conferir
+      const g = { ...v.c }, s = sel, { yaw, pitch } = m.vista, l = [], c1 = m.temCorte ? 1 : 0; sel = null; realce();
+      for (const [e, c, y, p] of [[0, 0, yaw, pitch], [0, c1, yaw, pitch], [1, c1, yaw, pitch], [0, 0, yaw + 2.6, .35]]) {
+        m.pose({ e, c }); Object.assign(v.c, caber(m.cantos(e), y, p, .92)); v.draw();
+        const k = document.createElement('canvas'), f = Math.min(1, 1100 / Math.max(v.canvas.width, v.canvas.height)); k.width = v.canvas.width * f; k.height = v.canvas.height * f;
+        k.getContext('2d').drawImage(v.canvas, 0, 0, k.width, k.height); l.push(new Promise(r => k.toBlob(r, 'image/png')));
+      }
+      sel = s; Object.assign(v.c, g); m.pose(at); realce(); v.draw();
+      return (await Promise.all(l)).filter(Boolean);
+    }
+  };
+  // ---------- modo aula (js/aula.js)
+  const aula = new Aula({
+    modelo: () => m, agente: () => agente, pronta: () => AULAS[publico], salvar: () => { if (idAtual) salvar(); }, parar: () => agente?.parar(),
+    async escrever(o, pedido, fn) { construindo = true; try { await agente.aula(o, pedido, fn); } finally { construindo = false; dormir(); } },
+    vista(a) { tela.vista({ peca: null, ...a, yaw: a.yaw ?? m.vista.yaw / D, pitch: a.pitch ?? m.vista.pitch / D }); },
+    fecharFicha() { if (sel) escolher(null); },
+    mudou(ativa) { for (const id of ['abas', 'conversa', 'pecas']) $(id).inert = ativa; $('aulaAbre').hidden = ativa; if (ativa) { if (sel) escolher(null); acordada(); } else dormir(); }
+  });
+  $('aulaAbre').addEventListener('click', () => { if (!construindo) aula.abrir(); });
+  $('desfazer').addEventListener('click', () => { if (construindo || !historico.length) return; tela.restaurar(historico.pop()); salvar(); });
+
+  const ERROS = {
+    not_granted: 'Para eu responder, é preciso permitir que este app use o Claude. Recarregue a página e escolha permitir.',
+    sampling_disabled: 'O Claude não está disponível nesta conta.', rate_limited: 'O limite de uso foi atingido agora. Espere um pouco e tente de novo.',
+    session_expired: 'Sua sessão expirou. Entre de novo no Claude e tente outra vez.', refused: 'Não posso ajudar com esse pedido. Tente outro objeto.',
+    image_rejected: 'O Claude não aceitou essa foto. Tente outra, em JPG ou PNG.', images_unavailable: 'O envio de fotos não está disponível nesta conta. Escreva o nome do objeto.',
+    sem_modelo: 'Não consegui montar esse modelo. Tente descrever o objeto com mais detalhes.', cancelled: 'Parei.'
+  };
+  let agente = null;
+  const oferecer = (rotulo, fn) => { const b = poe(el('button', 'acao', rotulo)); b.type = 'button'; b.onclick = () => { if (construindo) return; b.remove(); fn(); }; desce(); };
+  // assunto: a peça de que a próxima mensagem trata. Só vale enquanto a etiqueta está no formulário.
+  const sobreQue = p => { assunto = p ? { id: p.id, nome: p.nome } : null; $('assunto').hidden = !p; $('assuntoTxt').textContent = p ? 'Sobre ' + p.nome : ''; };
+  // ---------- fotos: escolhidas, coladas ou arrastadas; reduzidas aqui, o que também tira local e data do arquivo
+  let fotos = [], maxFotos = 0;
+  const DICA = $('msg').placeholder;
+  const mostraFotos = () => {
+    $('fotos').hidden = !fotos.length; $('foto').disabled = fotos.length >= maxFotos; $('msg').placeholder = fotos.length ? 'Opcional. Ex.: notebook gamer' : DICA;
+    $('fLista').replaceChildren(...fotos.map((f, i) => {
+      const li = el('li'), im = el('img'), b = el('button', '', '×'); im.src = f.mini; im.alt = `Foto ${i + 1}`; b.type = 'button'; b.setAttribute('aria-label', `Tirar a foto ${i + 1}`);
+      b.onclick = () => { fotos = fotos.filter(x => x !== f); mostraFotos(); $('msg').focus(); }; li.append(im, b); return li;
+    }));
+  };
+  const aviso = t => { $('aviso').textContent = t; $('aviso').hidden = !t; };
+  const reduz = (img, lado) => { const f = Math.min(1, lado / Math.max(img.width, img.height)), k = document.createElement('canvas'), x = k.getContext('2d'); k.width = Math.max(1, Math.round(img.width * f)); k.height = Math.max(1, Math.round(img.height * f)); x.fillStyle = '#fff'; x.fillRect(0, 0, k.width, k.height); x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, k.width, k.height); return k; };
+  // desfocada: nem os trechos mais detalhados da foto têm contornos nítidos
+  const turva = img => {
+    const k = reduz(img, 800), W = k.width, H = k.height, d = k.getContext('2d').getImageData(0, 0, W, H).data, c = Float32Array.from({ length: W * H }, (_, i) => .299 * d[4 * i] + .587 * d[4 * i + 1] + .114 * d[4 * i + 2]), l = [], bw = W >> 4, bh = H >> 4;
+    if (bw < 8 || bh < 8) return false;
+    for (let by = 0; by < 16; by++) for (let bx = 0; bx < 16; bx++) {
+      let s = 0, q = 0, n = 0;
+      for (let y = Math.max(1, by * bh); y < Math.min(H - 1, (by + 1) * bh); y++) for (let x = Math.max(1, bx * bw); x < Math.min(W - 1, (bx + 1) * bw); x++) { const i = y * W + x, v = 4 * c[i] - c[i - 1] - c[i + 1] - c[i - W] - c[i + W]; s += v; q += v * v; n++; }
+      l.push(q / n - (s / n) ** 2);
+    }
+    return l.sort((a, b) => a - b)[Math.floor(l.length * .98)] < 250;
+  };
+  const juntar = async lista => {
+    if (!maxFotos) return; aviso(''); aba('conversa'); let sobra = false, ruim = false, borrada = false;
+    for (const a of lista) {
+      if (fotos.length >= maxFotos) { sobra = true; break; }
+      try {
+        const img = await createImageBitmap(a, { imageOrientation: 'from-image' }), blob = await new Promise(r => reduz(img, 1500).toBlob(r, 'image/jpeg', .88)), mini = reduz(img, 200).toDataURL('image/jpeg', .75);
+        borrada ||= turva(img); const grande = await new Promise(r => reduz(img, 3000).toBlob(r, 'image/jpeg', .9));      // guarda detalhe para o recorte
+        img.close(); if (!blob) throw 0; if (fotos.length < maxFotos) fotos.push({ blob, grande, mini });
+      } catch (e) { ruim = true; }
+    }
+    mostraFotos(); if (ruim) aviso('Não consegui ler esse arquivo. Envie a foto em JPG ou PNG.'); else if (sobra) aviso(`Cabem até ${maxFotos} fotos por vez.`); else if (borrada) aviso('Uma foto parece desfocada. Dá para enviar, mas uma nítida sai melhor.');
+    if (fotos.length) $('msg').focus();
+  };
+  const imagens = l => [...(l || [])].filter(f => /^image\//.test(f.type));
+  for (const id of ['foto', 'verFoto']) $(id).addEventListener('click', () => $('arquivo').click());
+  $('arquivo').addEventListener('change', e => { const l = [...e.target.files]; e.target.value = ''; juntar(l); });
+  addEventListener('paste', e => { const l = imagens(e.clipboardData?.files); if (l.length && maxFotos) { e.preventDefault(); juntar(l); } });
+  addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
+  addEventListener('drop', e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); juntar(imagens(e.dataTransfer.files)); });
+
+  const enviar = (texto, fs = [], direto = false) => {
+    texto = texto.trim(); if (!(texto || fs.length) || !agente || construindo) return;
+    boas.hidden = true; const eu = poe(el('div', 'eu', texto));
+    if (fs.length) { const d = el('div', 'anexos'); d.append(...fs.map((f, i) => { const im = el('img'); im.src = f.mini; im.alt = `Foto ${i + 1} enviada`; return im; })); eu.prepend(d); } fala = poe(el('div', 'ia espera', 'Pensando…')); falas.scrollTop = 1e9;
+    return trabalhar(() => direto ? agente.construir(texto) : agente.responder(texto, fs), () => enviar(texto, fs, direto));
+  };
+  const trabalhar = async (fn, denovo) => {
+    construindo = true; depois = null; $('aulaAbre').disabled = true; agente.falha = null; agente.capricho = $('capricho').checked; $('enviar').textContent = 'Parar'; aba('conversa'); acordada();
+    try { await fn(); }
+    catch (e) {
+      const c = e && e.code; if (!c) console.error(e);
+      for (const p of [...vivos]) p.erro();
+      if (fala && fala.classList.contains('espera')) fala.remove();
+      poe(el('div', c === 'cancelled' ? 'passo' : 'ia erro', ERROS[c] || 'A IA não conseguiu terminar esta etapa.'));
+      const d = agente.falha; if (c !== 'cancelled') { if (d) poe(el('div', 'passo', `Detalhe: ${d.etapa}, ${d.codigo}, ${d.s} s`)); if (c !== 'image_rejected' && !(m.partes.length && agente.faltam().length)) { const r = agente.ras; if (r?.dossie) oferecer('Continuar de onde parou', () => trabalhar(() => agente.continuar(r), denovo)); else if (denovo) oferecer('Tentar de novo', denovo); } }
+      if (agente.ctl?.signal.aborted) { agente.ras = null; caixa.rascunho(null); }
+      if (m && !m.fixo && !m.partes.length) abrir(EX[1].spec, null, EX[1].id);
+    }
+    if (fala && fala.classList.contains('espera')) fala.remove();
+    fala = null; construindo = false; $('enviar').textContent = 'Enviar'; $('aulaAbre').disabled = false; dormir();
+    if (depois) { const f = depois; depois = null; f(); }
+  };
+  $('form').addEventListener('submit', e => { e.preventDefault(); if (construindo) { agente.parar(); return; } const t = $('msg').value.trim(), fs = fotos; if (!(t || fs.length) || !agente) return; const s = assunto; $('msg').value = ''; fotos = []; mostraFotos(); aviso(''); sobreQue(null); enviar(s && t ? `Sobre a peça ${s.nome}: ${t}` : t, fs); });
+  $('tiraAssunto').addEventListener('click', () => { sobreQue(null); $('msg').focus(); });
+  $('msg').addEventListener('keydown', e => { if (e.key === 'Backspace' && assunto && !$('msg').value) sobreQue(null); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!construindo) $('form').requestSubmit(); } });
+  $('sugestoes').replaceChildren(...['Máquina de café espresso', 'Coração humano', 'Câmera fotográfica de filme', 'Relógio de pêndulo'].map(t => { const b = el('button', '', t); b.type = 'button'; b.onclick = () => enviar(t, [], true); return b; }));
+  $('perguntar').addEventListener('click', () => { const p = parte(sel); if (!p) return; if (estreita.matches) $('ficha').hidden = true; aba('conversa'); sobreQue(p); $('msg').focus(); });
+
+  const aba = k => { for (const [b, p] of [['abaConversa', 'conversa'], ['abaPecas', 'pecas']]) { $(b).setAttribute('aria-selected', p === k); $(p).hidden = p !== k; } };
+  $('abaConversa').addEventListener('click', () => aba('conversa')); $('abaPecas').addEventListener('click', () => aba('pecas'));
+
+  // ---------- rascunho sobrevive a uma versão nova da página
+  window.claude?.hot?.snapshot?.(() => ({ msg: $('msg').value })); window.claude?.hot?.ready?.(d => { if (d?.msg && !$('msg').value) $('msg').value = d.msg; });
+
+  // ---------- liga a IA
+  const semIA = () => { $('aviso').hidden = false; $('aviso').textContent = 'A conversa funciona com o app aberto no claude.ai, com a sua conta. Aqui você ainda pode explorar os modelos.'; for (const b of [$('enviar'), $('msg'), ...$('sugestoes').children]) b.disabled = true; };
+  const ofereceContinuar = async () => {
+    const r = await caixa.parado(); if (!r || construindo || agente.conversa.length) return;
+    const n = r.plano.length, d = el('div', 'parado'), sim = el('button', 'acao', 'Continuar'), nao = el('button', '', 'Descartar'), tira = () => d.remove();
+    d.append(el('p', '', `A criação de “${r.objeto}” parou no meio${n ? `, com ${r.pecas.length} de ${r.fechado ? n : 'pelo menos ' + n} peças prontas` : ''}.${r.visto ? ' As fotos não ficam guardadas: sigo pela descrição que fiz delas.' : ''}`), sim, nao);
+    sim.type = nao.type = 'button'; sim.onclick = () => { if (construindo) return; tira(); boas.hidden = true; trabalhar(() => agente.continuar(r)); }; nao.onclick = () => { tira(); caixa.rascunho(null); };
+    falas.prepend(d); falas.scrollTop = 0;
+  };
+  (async () => {
+    const guardados = caixa.liga().catch(e => console.warn('guardados', e));
+    const sample = await window.claude?.use?.('sample'); if (!sample) return semIA();
+    const lim = await sample.limits().catch(() => ({})); agente = new Agente(sample, lim, tela); agente.dossie = dossieEspera;
+    maxFotos = Math.min(4, lim.images?.maxCount || 0); $('foto').hidden = $('verFoto').hidden = !maxFotos;
+    guardados.then(ofereceContinuar).catch(e => console.warn('andamento', e));
+  })().catch(semIA);
+
+  // ---------- quadro a quadro
+  let preso = null;
+  const rotulo = parado => {
+    const t = $('tag'), ln = $('linha'); if (!sel || !m) { t.hidden = true; ln.style.display = 'none'; return; }
+    t.hidden = false; ln.style.display = ''; 
+    if (!preso || preso.id !== sel || preso.m !== m || parado) {      // procura um ponto da peça que esteja à vista
+      const { f, u } = base(v.c.yaw, v.c.pitch), l = m.ancoras(sel, f.multiplyScalar(.8).addScaledVector(u, .5)), b = palco.getBoundingClientRect();
+      const ve = q => { const [x, y] = v.project(q[1]); return v.pick(b.left + x, b.top + y, 1) === sel; };
+      if (!(preso && preso.id === sel && preso.m === m && preso.a && ve([0, m.noMundo(sel, preso.a)]))) {
+        const alguns = l.filter((_, i) => i % Math.max(1, Math.floor(l.length / 24)) === 0), q = alguns.find(ve) || l[0]; preso = { id: sel, m, a: q ? q[0] : null };
+      }
+    }
+    const [x, y] = v.project(preso.a || m.fixo ? m.noMundo(sel, preso.a) : new T.Vector3()), W = palco.clientWidth, H = palco.clientHeight, w = t.offsetWidth;
+    const lx = Math.max(16, Math.min(W - w - 16, x > W / 2 ? x + 50 : x - 50 - w)), ly = Math.max(44, Math.min(H - 60, y - 80)), ax = Math.max(lx, Math.min(lx + w, x));
+    t.style.transform = `translate(${lx}px,${ly}px)`; ln.innerHTML = `<path d="M${ax} ${ly + 28}L${x} ${y}"/><circle cx="${x}" cy="${y}" r="3"/>`;
+  };
+  let ant = performance.now(), vivo = true, assenta = false;
+  const quadro = (agora, forca) => {
+    const dt = Math.min(.05, (agora - ant) / 1000), k = calmo ? 1 : 1 - Math.exp(-dt * 6); ant = agora; let mexe = false;
+    for (const i in at) { const d = alvo[i] - at[i]; if (d) { at[i] = Math.abs(d) > .0008 ? at[i] + d * k : alvo[i]; mexe = true; } }
+    if (mexe) m.pose(at);
+    if (anda) { tempo += dt; m.animar(tempo); }
     if (calmo) Object.assign(v.c, v.w);
-    if (v.step(dt)) v.dirty = true;
+    const move = v.step(dt); if (move) v.dirty = true;
     if (hov) { const id = v.pick(hov.clientX, hov.clientY); hov = null; if (id !== sobre) { sobre = id; v.canvas.style.cursor = id ? 'pointer' : ''; realce(); } }
-    const r = v.ringU;
-    if (transmitindo) {
-      const t = (agora - t0) / 1000, par = Math.floor(t / .3) % 2;
-      if (par !== parAtivo) { parAtivo = par; realce(); leitura.textContent = par ? '40,002 MHz · onda de 7,5 m' : '20,005 MHz · onda de 15 m'; }
-      if (ganho) ganho.gain.setTargetAtTime(par ? 0 : .09, ctx.currentTime, .006);
-      r.uT.value = calmo ? .4 : t * .55; r.uOn.value = 1; v.dirty = true;
-    } else if (r.uOn.value > .01) { r.uOn.value = calmo ? 0 : r.uOn.value * Math.exp(-dt * 7); v.dirty = true; }
-    if (sel === 'ventilador' && !calmo) { giro += dt * 9; obj.girar(giro); }
-    if (v.dirty || forca) { v.dirty = false; v.rings.position.copy(obj.centro('antenas')); v.draw(); rotulo(); }
+    if (v.dirty || forca) { v.dirty = false; v.draw(); rotulo(!move && !mexe && !anda); if (move || mexe) assenta = true; }
+    else if (assenta) { assenta = false; if (sel) rotulo(true); }
   };
-  obj.pose(at); angulo(); sincroniza(); enquadrar(); v.jump(); realce();
-  let vivo = true;
-  const laco = t => { if (!vivo) return; passo(t); requestAnimationFrame(laco); };
-  requestAnimationFrame(laco);
-  // usado pelos testes: para o laço e desenha a pose final de uma vez
-  window.sputnikTeste = { parar() { vivo = false; }, quadro() { Object.assign(at, alvo); obj.pose(at); v.jump(); passo(performance.now(), true); }, alvo, v, escolher, ligar, desligar, obj };
+  casaFicha(); abrir(EX[1].spec, null, EX[1].id); bib.chegou();
+  const laco = t => { if (!vivo) return; quadro(t); requestAnimationFrame(laco); }; requestAnimationFrame(laco);
+  window.lcTeste = { parar() { vivo = false; }, quadro() { Object.assign(at, alvo); m.pose(at); v.jump(); quadro(performance.now(), true); }, abrir, EX, escolher, tela, alvo, miniatura, bib, caixa, aula, pegar: (x, y) => v.pick(x, y, 1), get m() { return m; } };
 }
