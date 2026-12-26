@@ -176,6 +176,13 @@
       if (y) { if (!await bib.abre(y.id, true)) passo('Abrindo').erro('Não consegui abrir esse modelo'); return; }
       try { abrir(JSON.parse(x.spec), x.id); agente.dossie = x.dossie || ''; } catch (e) { passo('Abrindo').erro('Não consegui abrir esse modelo'); }
     },
+    sugerir: t => { const b = poe(el('button', 'acao', t)); b.type = 'button'; b.onclick = () => { if (construindo) return; b.remove(); enviar(t); }; desce(); },
+    async recortar(f, [x0, y0, x1, y1]) {      // área em %, com folga
+      const img = await createImageBitmap(f.grande || f.blob), W = img.width, H = img.height, g = .05 * Math.max((x1 - x0) * W, (y1 - y0) * H) / 100;
+      const a = Math.max(0, x0 * W / 100 - g), b = Math.max(0, y0 * H / 100 - g), w = Math.min(W, x1 * W / 100 + g) - a, h = Math.min(H, y1 * H / 100 + g) - b;
+      const k = document.createElement('canvas'); k.width = Math.round(w); k.height = Math.round(h); k.getContext('2d').drawImage(img, a, b, w, h, 0, 0, k.width, k.height); img.close();
+      return new Promise(r => reduz(k, 1500).toBlob(r, 'image/jpeg', .9));
+    },
     fontes: l => l.length && poe(ligacoes(l)),
     novo() { m = new Modelo(v); idAtual = null; publico = null; sobreQue(null); bib.mudou(null); sel = null; sobre = null; anda = false; tempo = 0; historico.length = 0; $('ficha').hidden = true; Object.assign(at, { e: 0, c: 0 }); Object.assign(alvo, at); angulo(m.vista.yaw, m.vista.pitch); return m; },
     mudou() { if (sel && !parte(sel)) escolher(null); m.pose(at); listar(); enquadrar(); realce(); sincroniza(); },
@@ -227,16 +234,28 @@
   };
   const aviso = t => { $('aviso').textContent = t; $('aviso').hidden = !t; };
   const reduz = (img, lado) => { const f = Math.min(1, lado / Math.max(img.width, img.height)), k = document.createElement('canvas'), x = k.getContext('2d'); k.width = Math.max(1, Math.round(img.width * f)); k.height = Math.max(1, Math.round(img.height * f)); x.fillStyle = '#fff'; x.fillRect(0, 0, k.width, k.height); x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, k.width, k.height); return k; };
+  // desfocada: nem os trechos mais detalhados da foto têm contornos nítidos
+  const turva = img => {
+    const k = reduz(img, 800), W = k.width, H = k.height, d = k.getContext('2d').getImageData(0, 0, W, H).data, c = Float32Array.from({ length: W * H }, (_, i) => .299 * d[4 * i] + .587 * d[4 * i + 1] + .114 * d[4 * i + 2]), l = [], bw = W >> 4, bh = H >> 4;
+    if (bw < 8 || bh < 8) return false;
+    for (let by = 0; by < 16; by++) for (let bx = 0; bx < 16; bx++) {
+      let s = 0, q = 0, n = 0;
+      for (let y = Math.max(1, by * bh); y < Math.min(H - 1, (by + 1) * bh); y++) for (let x = Math.max(1, bx * bw); x < Math.min(W - 1, (bx + 1) * bw); x++) { const i = y * W + x, v = 4 * c[i] - c[i - 1] - c[i + 1] - c[i - W] - c[i + W]; s += v; q += v * v; n++; }
+      l.push(q / n - (s / n) ** 2);
+    }
+    return l.sort((a, b) => a - b)[Math.floor(l.length * .98)] < 250;
+  };
   const juntar = async lista => {
-    if (!maxFotos) return; aviso(''); aba('conversa'); let sobra = false, ruim = false;
+    if (!maxFotos) return; aviso(''); aba('conversa'); let sobra = false, ruim = false, borrada = false;
     for (const a of lista) {
       if (fotos.length >= maxFotos) { sobra = true; break; }
       try {
         const img = await createImageBitmap(a, { imageOrientation: 'from-image' }), blob = await new Promise(r => reduz(img, 1500).toBlob(r, 'image/jpeg', .88)), mini = reduz(img, 200).toDataURL('image/jpeg', .75);
-        img.close(); if (!blob) throw 0; if (fotos.length < maxFotos) fotos.push({ blob, mini });
+        borrada ||= turva(img); const grande = await new Promise(r => reduz(img, 3000).toBlob(r, 'image/jpeg', .9));      // guarda detalhe para o recorte
+        img.close(); if (!blob) throw 0; if (fotos.length < maxFotos) fotos.push({ blob, grande, mini });
       } catch (e) { ruim = true; }
     }
-    mostraFotos(); if (ruim) aviso('Não consegui ler esse arquivo. Envie a foto em JPG ou PNG.'); else if (sobra) aviso(`Cabem até ${maxFotos} fotos por vez.`);
+    mostraFotos(); if (ruim) aviso('Não consegui ler esse arquivo. Envie a foto em JPG ou PNG.'); else if (sobra) aviso(`Cabem até ${maxFotos} fotos por vez.`); else if (borrada) aviso('Uma foto parece desfocada. Dá para enviar, mas uma nítida sai melhor.');
     if (fotos.length) $('msg').focus();
   };
   const imagens = l => [...(l || [])].filter(f => /^image\//.test(f.type));
@@ -250,7 +269,7 @@
     texto = texto.trim(); if (!(texto || fs.length) || !agente || construindo) return;
     boas.hidden = true; const eu = poe(el('div', 'eu', texto));
     if (fs.length) { const d = el('div', 'anexos'); d.append(...fs.map((f, i) => { const im = el('img'); im.src = f.mini; im.alt = `Foto ${i + 1} enviada`; return im; })); eu.prepend(d); } fala = poe(el('div', 'ia espera', 'Pensando…')); falas.scrollTop = 1e9;
-    return trabalhar(() => agente.responder(texto, fs.map(f => f.blob)), () => enviar(texto, fs));
+    return trabalhar(() => agente.responder(texto, fs), () => enviar(texto, fs));
   };
   const trabalhar = async (fn, denovo) => {
     construindo = true; agente.falha = null; agente.capricho = $('capricho').checked; $('enviar').textContent = 'Parar'; aba('conversa');
