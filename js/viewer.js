@@ -6,7 +6,7 @@
 
   const VERT = `
     uniform float uMinPx, uPx;
-    varying vec3 vN; varying float vZ;
+    varying vec3 vN, vV; varying float vZ;
     void main(){
       vec3 p = position;
       if (uMinPx > 0.) {                       // hastes finas nunca somem de longe
@@ -15,30 +15,38 @@
         if (r > 1e-5) p.xz *= max(1., uMinPx * uPx * z / r);
       }
       vec4 mv = modelViewMatrix * vec4(p,1.);
-      vN = normalMatrix * normal; vZ = -mv.z;
+      vN = normalMatrix * normal; vZ = -mv.z; vV = mv.xyz;
       gl_Position = projectionMatrix * mv;
     }`;
-  const COLOR = `
+  // Corte por um plano (uCut, em coordenadas da câmera): some o que fica do lado de fora.
+  // A face do corte é um retângulo no próprio plano, pintado só onde o estêncil diz que ele
+  // passa por dentro de um sólido (mais avessos do que frentes daquele ponto em diante).
+  const CUT = `
+    uniform vec4 uCut; uniform float uCutOn, uFace, uVidro;
+    varying vec3 vN, vV; varying float vZ;
+    vec3 corte(){
+      if (uCutOn > .5 && dot(uCut.xyz, vV) + uCut.w > 0.) discard;
+      vec3 n = normalize(vN);
+      if (uVidro > .5 && abs(dot(n, normalize(vV))) > .3) discard;   // vidro: só a borda aparece
+      return gl_FrontFacing ? n : -n;
+    }`;
+  const COLOR = CUT + `
     uniform vec3 uLit, uShade, uPaper, uAccent;
     uniform float uTone, uSel, uDim;
-    varying vec3 vN; varying float vZ;
     void main(){
-      vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n;
+      vec3 n = corte();
       float l = dot(n, normalize(vec3(-.45,.75,.6))) * .5 + .5;
       float band = floor(l * 6. + .5) / 6.;
       l = clamp(mix(l, band, .55) * 1.12 * uTone, 0., 1.);
       vec3 c = mix(uShade, uLit, smoothstep(.12, .95, l));
-      if (!gl_FrontFacing) c = mix(c, uShade, .35);
+      if (uFace > .5) c = mix(uLit, uShade, .42); else if (!gl_FrontFacing) c = mix(c, uShade, .35);
       c = mix(c, uPaper, uDim * .72);
       c = mix(c, mix(uAccent, c, .62), uSel);
       gl_FragColor = vec4(c, 1. - uSel);   // alfa guarda o destaque
     }`;
-  const GBUF = `
+  const GBUF = CUT + `
     uniform float uId;
-    varying vec3 vN; varying float vZ;
-    void main(){
-      vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n;
-      gl_FragColor = vec4(n.xy, uId, vZ);
+    void main(){ gl_FragColor = vec4(corte().xy, uId, vZ);
     }`;
   const COMP = `
     uniform sampler2D tC, tG; uniform vec2 uRes, uTan;
@@ -107,8 +115,8 @@
       const v3 = () => ({ value: new T.Vector3() });
       this.u = { uLit: v3(), uShade: v3(), uPaper: v3(), uInk: v3(), uAccent: v3(), uPx: { value: 1 } };
       this.res = new T.Vector2(1, 1); this.tan = new T.Vector2();
-      const o = { type: T.HalfFloatType, minFilter: T.NearestFilter, magFilter: T.NearestFilter };
-      this.tC = new T.WebGLRenderTarget(4, 4, { samples: 4 });
+      const o = { type: T.HalfFloatType, stencilBuffer: true, minFilter: T.NearestFilter, magFilter: T.NearestFilter };
+      this.tC = new T.WebGLRenderTarget(4, 4, { samples: 4, stencilBuffer: true });
       this.tG = new T.WebGLRenderTarget(4, 4, o);
       this.comp = new T.ShaderMaterial({
         vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
@@ -128,7 +136,7 @@
       this.rings.frustumCulled = false;
       this.over = new T.Scene(); this.over.add(this.rings);
       // câmera em órbita: valores atuais (c) correm atrás dos desejados (w)
-      this.c = { yaw: 0, pitch: 0, dist: 20, x: 0, y: 0, z: 0 };
+      this.c = { yaw: 0, pitch: 0, dist: 20, x: 0, y: 0, z: 0, sx: 0, sy: 0 };      // sx, sy: deslocamento na tela, em meias telas
       this.w = { ...this.c };
       this.dirty = true;
       new ResizeObserver(() => { this.size(); this.onresize && this.onresize(); }).observe(host);
@@ -152,14 +160,42 @@
     }
     // distância para caber uma área de meia-largura hw e meia-altura hh
     fit(hw, hh) { return Math.max(hw / this.tan.x, hh / this.tan.y); }
-    add(geo, part, parent, { tone = 1, minPx = 0 } = {}) {
+    add(geo, part, parent, { tone = 1, minPx = 0, corte = null, face = false, vidro = false } = {}) {
       const own = { ...this.u, uTone: { value: tone }, uSel: { value: 0 }, uDim: { value: 0 },
-        uId: { value: this.meshes.length + 1 }, uMinPx: { value: minPx } };
-      const mk = f => new T.ShaderMaterial({ vertexShader: VERT, fragmentShader: f, uniforms: own, side: T.DoubleSide });
-      const m = new T.Mesh(geo); m.userData = { part, own, C: mk(COLOR), G: mk(GBUF) };
+        uId: { value: this.meshes.length + 1 },
+        uCut: { value: new T.Vector4() }, uCutOn: { value: 0 }, uFace: { value: face ? 1 : 0 }, uVidro: { value: vidro ? 1 : 0 }, uMinPx: { value: minPx } };
+      const mk = f => new T.ShaderMaterial({ vertexShader: VERT, fragmentShader: f, uniforms: own, side: T.DoubleSide, ...(face ? { stencilWrite: true, stencilFunc: T.NotEqualStencilFunc, stencilRef: 0, stencilFail: T.ZeroStencilOp, stencilZFail: T.ZeroStencilOp, stencilZPass: T.ZeroStencilOp } : {}) });
+      const m = new T.Mesh(geo); m.userData = { part, own, corte, C: mk(COLOR), G: mk(GBUF) };
       m.material = m.userData.C; m.frustumCulled = false;
       (parent || this.root).add(m); this.meshes.push(m);
       return m;
+    }
+    // conta frentes e avessos de uma malha cortada, para a face do corte saber onde existir
+    contar(m, ordem) {
+      const { uCut, uCutOn } = m.userData.own;
+      return [[T.BackSide, T.IncrementWrapStencilOp], [T.FrontSide, T.DecrementWrapStencilOp]].map(([side, op]) => {
+        const c = new T.Mesh(m.geometry, new T.ShaderMaterial({ vertexShader: VERT, fragmentShader: CUT + 'void main(){ corte(); gl_FragColor = vec4(0.); }',
+          uniforms: { uMinPx: { value: 0 }, uPx: this.u.uPx, uCut, uCutOn, uFace: { value: 0 }, uVidro: { value: 0 } }, side, colorWrite: false, depthWrite: false, depthTest: false,
+          stencilWrite: true, stencilFunc: T.AlwaysStencilFunc, stencilFail: op, stencilZFail: op, stencilZPass: op }));
+        c.frustumCulled = false; c.renderOrder = ordem; m.parent.add(c); return c;
+      });
+    }
+    clear() {                // esvazia o palco para receber outro objeto
+      for (const m of this.meshes) { m.geometry.dispose(); m.userData.C.dispose(); m.userData.G.dispose(); }
+      this.meshes = []; this.root.clear();
+      this.root.position.set(0, 0, 0); this.root.rotation.set(0, 0, 0); this.root.scale.set(1, 1, 1);
+      this.comp.uniforms.uDimAll.value = 0; this.ringU.uOn.value = 0; this.dirty = true;
+    }
+    // corte: { grupo, n, d, on }, plano n·p = d nas coordenadas do grupo; some o lado de n
+    planos() {
+      const M = new T.Matrix4(), n = new T.Vector3(), p = new T.Vector3();
+      for (const m of this.meshes) {
+        const k = m.userData.corte, o = m.userData.own; if (!k) continue;
+        o.uCutOn.value = k.on ? 1 : 0; if (!k.on) continue;
+        M.multiplyMatrices(this.cam.matrixWorldInverse, k.grupo.matrixWorld);
+        p.copy(k.n).multiplyScalar(k.d).applyMatrix4(M); n.copy(k.n).transformDirection(M);
+        o.uCut.value.set(n.x, n.y, n.z, -n.dot(p));
+      }
     }
     highlight(fn, dim) {     // fn(malha) → 0..1
       for (const m of this.meshes) { const s = fn(m); m.userData.own.uSel.value = s; m.userData.own.uDim.value = s ? 0 : dim; }
@@ -168,12 +204,12 @@
     draw() {
       const { r, cam, c } = this;
       cam.position.set(c.x + c.dist * Math.sin(c.yaw) * Math.cos(c.pitch), c.y + c.dist * Math.sin(c.pitch), c.z + c.dist * Math.cos(c.yaw) * Math.cos(c.pitch));
-      cam.lookAt(c.x, c.y, c.z); cam.updateMatrixWorld();
+      cam.lookAt(c.x, c.y, c.z); cam.translateX(-c.sx * this.tan.x * c.dist); cam.translateY(-c.sy * this.tan.y * c.dist); cam.updateMatrixWorld(); this.root.updateMatrixWorld(true); this.planos();
       const p = this.u.uPaper.value;
       for (const m of this.meshes) m.material = m.userData.C;
-      r.setRenderTarget(this.tC); r.setClearColor(new T.Color(p.x, p.y, p.z), 1); r.clear(); r.render(this.scene, cam);
+      r.setRenderTarget(this.tC); r.setClearColor(new T.Color(p.x, p.y, p.z), 1); r.clear(true, true, true); r.render(this.scene, cam);
       for (const m of this.meshes) m.material = m.userData.G;
-      r.setRenderTarget(this.tG); r.setClearColor(new T.Color(0, 0, 0), 0); r.clear(); r.render(this.scene, cam);
+      r.setRenderTarget(this.tG); r.setClearColor(new T.Color(0, 0, 0), 0); r.clear(true, true, true); r.render(this.scene, cam);
       r.setRenderTarget(null); r.render(this.qs, this.qc);
       if (this.ringU.uOn.value > .01) r.render(this.over, cam);
     }

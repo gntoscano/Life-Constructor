@@ -2,52 +2,126 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<title>Sputnik 1 em corte</title>
-<meta name="claude:search" content="Modelo 3D interativo do Sputnik 1 em português, desenhado como ilustração técnica de traço fino com destaque vermelho. A pessoa gira o satélite, abre a casca em corte, separa as peças em vista explodida, clica em cada componente para ler o que faz e segura um botão para ouvir o bip. Também: satélite, cutaway, exploded view, visualizador 3D.">
+<title>Life Constructor</title>
+<meta name="claude:search" content="Agente de IA em português que constrói objetos em 3D a partir de um pedido por texto. A pessoa digita um objeto ou envia uma foto dele, a IA reconhece, pesquisa na web, modela peça por peça como ilustração técnica de traço fino e conversa sobre ele. Dá para girar, cortar, separar as peças, ver funcionando, clicar em cada componente e pedir mudanças. Tem biblioteca de modelos prontos com busca, categorias e link para cada um: motor, olho humano, Sputnik, Hubble, garrafa térmica. Modo aula: passeio narrado pelas peças, com quiz. Também: visualizador 3D, vista explodida, cutaway, texto para 3D, foto para 3D.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="style.css">
+<link rel="artifact-thumbnail" href="thumb.png">
+<link rel="stylesheet" href="app.css">
 </head>
 <body>
+<claude-header id="topo">
+  <strong>Life Constructor</strong>
+  <button id="abrirModelos" type="button">Biblioteca</button>
+  <button id="compartilhar" type="button" hidden>Copiar link</button>
+  <button id="desfazer" type="button" hidden>Desfazer</button>
+</claude-header>
 <main id="palco">
-  <h1>Sputnik 1</h1>
-  <p id="modo">4 de outubro de 1957</p>
+  <h1 id="nome"></h1>
+  <p id="sub"></p>
   <svg id="linha" aria-hidden="true"></svg>
   <div id="tag" hidden></div>
-  <button id="tx" type="button">Segure para transmitir</button>
-  <div id="leitura" role="status">1 W · dois sinais alternados</div>
-  <div id="carregando">Este navegador não conseguiu abrir o desenho em 3D. Tente em outro navegador, com a aceleração gráfica ligada.</div>
+  <section id="ficha" hidden aria-live="polite">
+    <button id="fechar" type="button" aria-label="Fechar a ficha">×</button>
+    <h2 id="fNome"></h2><p id="fDado"></p><p id="fTxt"></p>
+    <p id="fAprox">Forma ou posição aproximada.</p>
+    <button id="perguntar" type="button">Perguntar sobre esta peça</button>
+  </section>
+  <p id="chegando" role="status" hidden></p>
+  <div id="semgl">Este navegador não conseguiu abrir o desenho em 3D. Tente em outro, com a aceleração gráfica ligada.</div>
 </main>
 <div id="controles">
-  <label for="corte">Corte <input id="corte" type="range" min="0" max="100" value="85"></label>
-  <label for="explodir">Separar <input id="explodir" type="range" min="0" max="100" value="0"></label>
-  <button id="antenas" type="button" aria-pressed="false">Dobrar antenas</button>
-  <button id="inteiro" type="button" aria-pressed="false">Ver inteiro</button>
-  <button id="inicio" type="button">Voltar ao início</button>
+  <label for="corte" id="lCorte">Corte <input id="corte" type="range" min="0" max="100" value="100"></label>
+  <label for="separar">Separar <input id="separar" type="range" min="0" max="100" value="0"></label>
+  <button id="funcionar" type="button" aria-pressed="false">Funcionar</button>
+  <button id="inicio" type="button">Início</button>
+  <button id="aulaAbre" type="button">Aula</button>
 </div>
 <aside>
-  <div id="texto">
-    <div id="intro">
-      <h2>O primeiro satélite, por dentro</h2>
-      <p>Uma esfera de 58 cm e 83,6 kg, cheia de nitrogênio, com um rádio cercado de baterias.</p>
-      <p>Arraste para girar, use a roda ou dois dedos para aproximar e clique numa peça.</p>
-    </div>
-    <div id="ficha" hidden>
-      <h2 id="fNome"></h2><button id="fechar" type="button" aria-label="Fechar a ficha">×</button>
-      <p id="fDado"></p><p id="fTxt"></p>
-      <p id="fAprox">Posição e forma aproximadas: não achei medidas publicadas desta peça.</p>
-    </div>
+  <div role="tablist" id="abas">
+    <button role="tab" type="button" id="abaConversa" aria-controls="conversa" aria-selected="true">Conversa</button>
+    <button role="tab" type="button" id="abaPecas" aria-controls="pecas" aria-selected="false">Peças</button>
   </div>
-  <ul id="lista" aria-label="Peças"></ul>
-  <details>
-    <summary>Fontes e aproximações</summary>
-    <p>Medidas de <a href="https://thespacereview.com/article/3341/1">The Space Review</a>, <a href="https://mail.russianspaceweb.com/sputnik_design.html">RussianSpaceWeb</a> e <a href="https://en.wikipedia.org/wiki/Sputnik_1">Wikipedia</a>.</p>
-    <p>Em escala: esfera, cascas, bloco de baterias, transmissor e o comprimento e o ângulo das antenas.</p>
-    <p>Aproximados: arranjo das três baterias, comutador, sensores, ventilador, cabos, encaixes das antenas e qual par de antenas usa cada frequência. O tom do bip é uma representação do que se ouvia no receptor.</p>
-  </details>
+  <div id="conversa" role="tabpanel" aria-labelledby="abaConversa">
+    <div id="falas" aria-live="polite">
+      <div id="boasvindas">
+        <h2>O que vamos construir?</h2>
+        <p>Digite um objeto ou envie uma foto dele. Eu pesquiso, modelo em 3D e explico cada peça. Depois é só pedir mudanças ou tirar dúvidas.</p>
+        <button id="verFoto" type="button" hidden>Tirar ou enviar uma foto</button>
+        <div id="sugestoes"></div>
+        <button id="verBiblioteca" type="button">Ver modelos prontos na biblioteca</button>
+      </div>
+    </div>
+    <form id="form">
+      <p id="assunto" hidden><span id="assuntoTxt"></span><button id="tiraAssunto" type="button" aria-label="Não perguntar sobre esta peça">×</button></p>
+      <label class="oculto" for="msg">Mensagem</label>
+      <div id="fotos" hidden><ul id="fLista"></ul><p>A foto vai para o Claude pela sua conta. O app não a guarda.</p></div>
+      <textarea id="msg" rows="2" maxlength="4000" placeholder="Ex.: máquina de costura"></textarea>
+      <div>
+        <button id="foto" type="button" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3.5 7.5h4l1.6-2.5h5.8l1.6 2.5h4v11.5h-17z"/><circle cx="12" cy="13" r="3.6"/></svg>Foto</button>
+        <input id="arquivo" type="file" accept="image/*" multiple hidden>
+        <label for="capricho" id="lCapricho"><input id="capricho" type="checkbox"><span>Mais detalhes<span class="largo">, mais lento</span></span></label>
+        <button id="enviar" type="submit">Enviar</button>
+      </div>
+      <p id="aviso" hidden></p>
+    </form>
+  </div>
+  <div id="pecas" role="tabpanel" aria-labelledby="abaPecas" hidden>
+    <p id="resumo"></p>
+    <ul id="lista"></ul>
+    <p id="aprox"></p>
+    <div id="fontes"></div>
+  </div>
+  <section id="aula" hidden aria-labelledby="aTit">
+    <div id="aTopo"><span id="aOnde"></span><button id="aVoz" type="button" aria-pressed="true">Voz ligada</button><span id="aSlot" hidden></span><button id="aSair" type="button" aria-label="Sair da aula">×</button></div>
+    <div id="aTrilho"><div id="aBarra"></div></div>
+    <div id="aCorpo"><h2 id="aTit"></h2><p id="aFala"></p><div id="aMais"></div></div>
+    <div id="aPe"><button id="aVoltar" type="button">Voltar</button><button id="aPausa" type="button">Pausar</button><button id="aAvancar" type="button">Próxima</button></div>
+  </section>
 </aside>
+<dialog id="modelos" aria-labelledby="tBib">
+  <button id="mFechar" type="button" aria-label="Fechar">×</button>
+  <div role="tablist" id="mAbas">
+    <button role="tab" type="button" id="tBib" aria-controls="mBib" aria-selected="true">Biblioteca</button>
+    <button role="tab" type="button" id="tMeus" aria-controls="mMeusP" aria-selected="false">Seus modelos</button>
+  </div>
+  <div id="mBib" role="tabpanel" aria-labelledby="tBib">
+    <label class="oculto" for="busca">Buscar na biblioteca</label>
+    <input id="busca" type="search" placeholder="Buscar objeto ou peça" autocomplete="off">
+    <div id="cats" role="group" aria-label="Categorias"></div>
+    <ul id="mGrade" class="grade"></ul>
+    <div id="mNao" hidden></div>
+    <p id="mEstado" role="status"></p>
+  </div>
+  <div id="mMeusP" role="tabpanel" aria-labelledby="tMeus" hidden>
+    <p id="mNada">Os modelos que você criar ficam guardados aqui, só para você.</p>
+    <ul id="mMeus" class="grade"></ul>
+  </div>
+  <form id="publicar" hidden>
+    <h2 id="pTit">Publicar na biblioteca</h2>
+    <label for="pNome">Nome</label><input id="pNome" type="text" maxlength="80" required>
+    <label for="pCat">Categoria</label><select id="pCat"></select>
+    <p>Vão junto o desenho, os textos das peças e a pesquisa. A sua conversa não vai.</p>
+    <p id="pErro" class="erro" role="alert"></p>
+    <div><button id="pVai" type="submit" class="forte">Publicar</button><button id="pCancela" type="button">Cancelar</button></div>
+  </form>
+  <div id="mLink" hidden>
+    <h2 id="lTit"></h2>
+    <label class="oculto" for="lUrl">Link do modelo</label><input id="lUrl" type="text" readonly>
+    <p id="lNota"></p>
+    <button id="lCopia" type="button" class="forte">Copiar link</button>
+  </div>
+</dialog>
 <script src="vendor/three.min.js"></script>
 <script src="js/viewer.js"></script>
+<script src="js/formas.js"></script>
+<script src="js/modelo.js"></script>
+<script src="js/exemplos.js"></script>
+<script src="js/acervo.js"></script>
 <script src="js/sputnik.js"></script>
+<script src="js/aulas.js"></script>
+<script src="js/aula.js"></script>
+<script src="js/agente.js"></script>
+<script src="js/biblioteca.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

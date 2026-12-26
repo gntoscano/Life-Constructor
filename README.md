@@ -1,10 +1,20 @@
 # Life Constructor
 
-Visualizador 3D interativo de objetos, com aparência de ilustração técnica. Primeira peça: o Sputnik 1.
+Um agente de IA que constrói objetos em 3D. A pessoa digita um objeto; a IA pesquisa, modela peça por peça como ilustração técnica, confere o próprio desenho e conversa sobre ele.
 
-Para abrir, dê dois cliques em `index.html`. Não precisa instalar nada nem ter internet.
+Abra `index.html` com dois cliques para explorar os modelos prontos. A conversa com a IA funciona no app publicado no claude.ai, com a conta de quem abre.
 
-- `js/viewer.js`: motor de desenho e câmera, serve para qualquer objeto
-- `js/sputnik.js`: medidas, textos e montagem do Sputnik 1
-- `js/app.js`: controles, fichas das peças e som
+- `index.html`, `app.css`, `js/app.js`: tela, conversa, controles, miniaturas e modelos guardados
+- `js/agente.js`: o agente (instruções, reconhecimento por foto, pesquisa, modelagem, conferência, alterações). Para usar outra IA, troque a função `pedir`
+- `js/formas.js`: as formas que a IA pode usar, descritas em dados, nunca em código
+- `js/modelo.js`: monta o modelo, com corte, movimento e vista separada (afasta as peças até nenhuma encostar em outra)
+- `js/aula.js`, `js/aulas.js`: modo aula (passeio narrado e quiz) e as aulas dos modelos prontos. A voz é a do Claude, onde o claude.ai a oferece, ou a do navegador; sem nenhuma, a aula segue em texto
+- `js/viewer.js`: motor de desenho e câmera
+- `js/biblioteca.js`: biblioteca pública (busca, categorias, publicar) e o link de cada modelo, `#m-<id>`. Cartões em `biblioteca/<id>` e desenhos em `modelos/<id>` no banco do artifact; só editores escrevem
+- `js/exemplos.js`, `js/acervo.js`: motor de quatro tempos, olho humano, telescópio Hubble e garrafa térmica; miniaturas em `img/`
+- `sputnik.html`, `sputnik.css`, `js/sputnik.js`, `js/sputnik-app.js`: o Sputnik 1 feito à mão
 - `vendor/three.min.js`: three.js r160 (licença MIT)
+
+Se a tela apagar ou a rede cair durante uma criação, o app espera a pessoa voltar e refaz só a etapa interrompida. O que já ficou pronto é guardado na área particular dela, para continuar mesmo depois de recarregar.
+
+As regras de modelagem seguem os princípios da skill Anatomy: objeto real, muitas peças pequenas com função, nada flutuando.
