@@ -8,7 +8,7 @@
   class Modelo {
     static slug(x) { return slug(x); }
     constructor(v) { this.v = v; v.clear(); this.cabeca = {}; this.pecas = new Map(); this.erros = []; this.e = 0; this.c = 0; this.t = 0; this.eixoCorte(); }
-    get spec() { return { cabeca: this.cabeca, pecas: [...this.pecas.values()].map(p => p.dados) }; }
+    get spec() { return { cabeca: this.cabeca, pecas: [...this.pecas.values()].map(p => p.dados), ...(this.aula ? { aula: this.aula } : {}) }; }
     get partes() { return [...this.pecas.values()].map(p => p.ficha); }
     get temCorte() { return this.partes.some(p => p.casca); }
     get temMov() { return [...this.pecas.values()].some(p => p.movs.length); }

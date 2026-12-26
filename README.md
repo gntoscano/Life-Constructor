@@ -8,6 +8,7 @@ Abra `index.html` com dois cliques para explorar os modelos prontos. A conversa 
 - `js/agente.js`: o agente (instruções, reconhecimento por foto, pesquisa, modelagem, conferência, alterações). Para usar outra IA, troque a função `pedir`
 - `js/formas.js`: as formas que a IA pode usar, descritas em dados, nunca em código
 - `js/modelo.js`: monta o modelo, com corte, movimento e vista separada (afasta as peças até nenhuma encostar em outra)
+- `js/aula.js`, `js/aulas.js`: modo aula (passeio narrado e quiz) e as aulas dos modelos prontos. A voz é a do Claude, onde o claude.ai a oferece, ou a do navegador; sem nenhuma, a aula segue em texto
 - `js/viewer.js`: motor de desenho e câmera
 - `js/biblioteca.js`: biblioteca pública (busca, categorias, publicar) e o link de cada modelo, `#m-<id>`. Cartões em `biblioteca/<id>` e desenhos em `modelos/<id>` no banco do artifact; só editores escrevem
 - `js/exemplos.js`, `js/acervo.js`: motor de quatro tempos, olho humano, telescópio Hubble e garrafa térmica; miniaturas em `img/`

@@ -47,7 +47,7 @@
   const escolher = (id, daIA = false) => {
     const p = id && id !== sel ? parte(id) : null; sel = p ? p.id : null;
     for (const b of $('lista').querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.p === sel);
-    $('ficha').hidden = !p || (daIA && estreita.matches); $('ficha').scrollTop = 0; $('tag').textContent = p ? p.nome : '';
+    $('ficha').hidden = !p || (daIA && (estreita.matches || aula.ativa)); $('ficha').scrollTop = 0; $('tag').textContent = p ? p.nome : '';
     if (p) {
       $('fNome').textContent = p.nome; $('fDado').textContent = p.dado; $('fTxt').textContent = p.txt; $('fAprox').hidden = !p.aprox; $('perguntar').hidden = !agente;
       if (!p.casca && m.temCorte && alvo.c < .85 && alvo.e < .4) alvo.c = 1;
@@ -68,7 +68,7 @@
   };
   $('lista').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) escolher(b.dataset.p); });
   $('fechar').addEventListener('click', () => escolher(null));
-  v.onpick = e => { const id = v.pick(e.clientX, e.clientY, e.pointerType === 'mouse' ? 4 : 9); if (id) { if (id !== sel) escolher(id); else if ($('ficha').hidden) { $('ficha').hidden = false; enquadrar(); } } else if (sel) escolher(null); };
+  v.onpick = e => { const id = v.pick(e.clientX, e.clientY, e.pointerType === 'mouse' ? 4 : 9); if (aula.toque(id)) return; if (id) { if (id !== sel) escolher(id); else if ($('ficha').hidden) { $('ficha').hidden = false; enquadrar(); } } else if (sel) escolher(null); };
   let hov = null; v.onhover = e => { hov = e; };
   v.canvas.addEventListener('pointerleave', () => { hov = null; if (sobre) { sobre = null; realce(); } });
 
@@ -85,10 +85,10 @@
   // ---------- abrir modelos
   const montar = spec => {
     if (spec.fixo) return new SputnikPronto(v);
-    const o = new Modelo(v); o.aplicar({ t: 'modelo', ...spec.cabeca }); for (const p of spec.pecas || []) o.aplicar({ t: 'peca', ...p }); return o;
+    const o = new Modelo(v); o.aplicar({ t: 'modelo', ...spec.cabeca }); for (const p of spec.pecas || []) o.aplicar({ t: 'peca', ...p }); o.aula = spec.aula; return o;
   };
   const abrir = (spec, id = null, pub = null) => {
-    m = montar(spec); idAtual = id; publico = pub; sobreQue(null); anda = false; tempo = 0; sel = null; historico.length = 0;
+    aula.sai(true); m = montar(spec); idAtual = id; publico = pub; sobreQue(null); anda = false; tempo = 0; sel = null; historico.length = 0;
     Object.assign(at, { e: 0, c: m.temCorte ? 1 : 0 }); Object.assign(alvo, at); m.pose(at); listar(); inicio(); v.jump(); bib.mudou(pub);
   };
   // modelos que vêm com o app; as peças entram na busca da biblioteca
@@ -182,7 +182,7 @@
     const r = setInterval(mostra, 1000), fim = (c, x) => { clearInterval(r); n.className = 'passo ' + c; s.textContent = x; vivos.delete(o); desce(); };
     const o = { texto(x) { txt = x; mostra(); }, fim: x => fim('feito', x), erro: x => fim('', x || txt + ': interrompido') }; vivos.add(o); return o;
   };
-  const vivos = new Set(); let fala = null;
+  const vivos = new Set(); let fala = null, depois = null;
   const zeraConversa = x => {
     falas.replaceChildren(boas); if (!agente) return;
     agente.conversa = []; agente.fotos = []; agente.dossie = x?.dossie || ''; try { agente.conversa = JSON.parse(x?.conversa || '[]'); } catch (e) { /* conversa antiga ilegível */ }
@@ -194,9 +194,10 @@
   // tela ficar acesa; se mesmo assim a página sumir, espera ela voltar e refaz só a etapa interrompida.
   let sumiu = 0, bate = Date.now(), trava = null, vigilia = '', retorno = null;
   const acordada = async () => {
-    if (!construindo || document.hidden || (trava && !trava.released)) return;
-    try { trava = await navigator.wakeLock.request('screen'); vigilia = 'sim'; if (!construindo) trava.release(); } catch (e) { vigilia = String(e?.name || 'sem suporte'); }
+    if (!(construindo || aula.ativa) || document.hidden || (trava && !trava.released)) return;
+    try { trava = await navigator.wakeLock.request('screen'); vigilia = 'sim'; if (!construindo && !aula.ativa) dormir(); } catch (e) { vigilia = String(e?.name || 'sem suporte'); }
   };
+  const dormir = () => { if (construindo || aula.ativa) return; trava?.release().catch(() => {}); trava = null; };
   document.addEventListener('visibilitychange', () => { sumiu = Date.now(); if (document.hidden) caixa.rascunhoJa(); else acordada(); });
   addEventListener('pagehide', () => caixa.rascunhoJa()); for (const n of ['online', 'offline']) addEventListener(n, () => { sumiu = Date.now(); });
   setInterval(() => { const n = Date.now(); if (n - bate > 15000 && !document.hidden) sumiu = n; bate = n; }, 1000);      // relógio parado: o aparelho dormiu
@@ -232,8 +233,9 @@
       return new Promise(r => reduz(k, 1500).toBlob(r, 'image/jpeg', .9));
     },
     fontes: l => l.length && poe(ligacoes(l)),
-    novo(id = null) { m = new Modelo(v); idAtual = id; publico = null; sobreQue(null); bib.mudou(null); sel = null; sobre = null; anda = false; tempo = 0; historico.length = 0; $('ficha').hidden = true; Object.assign(at, { e: 0, c: 0 }); Object.assign(alvo, at); angulo(m.vista.yaw, m.vista.pitch); return m; },
-    mudou() { if (sel && !parte(sel)) escolher(null); m.pose(at); listar(); enquadrar(); realce(); sincroniza(); },
+    aula: pedido => { depois = () => aula.abrir(pedido); },
+    novo(id = null) { aula.sai(true); m = new Modelo(v); idAtual = id; publico = null; sobreQue(null); bib.mudou(null); sel = null; sobre = null; anda = false; tempo = 0; historico.length = 0; $('ficha').hidden = true; Object.assign(at, { e: 0, c: 0 }); Object.assign(alvo, at); angulo(m.vista.yaw, m.vista.pitch); return m; },
+    mudou() { m.aula = null; if (sel && !parte(sel)) escolher(null); m.pose(at); listar(); enquadrar(); realce(); sincroniza(); },
     pronto(manter) { if (!manter) inicio(); else { m.pose(at); listar(); enquadrar(); realce(); sincroniza(); } },
     guardar(s) { historico.push(s); if (historico.length > 20) historico.shift(); sincroniza(); },
     restaurar(s) { m = montar(s); if (sel && !parte(sel)) { sel = null; $('ficha').hidden = true; } m.pose(at); listar(); enquadrar(); realce(); sincroniza(); },
@@ -257,6 +259,15 @@
       return (await Promise.all(l)).filter(Boolean);
     }
   };
+  // ---------- modo aula (js/aula.js)
+  const aula = new Aula({
+    modelo: () => m, agente: () => agente, pronta: () => AULAS[publico], salvar: () => { if (idAtual) salvar(); }, parar: () => agente?.parar(),
+    async escrever(o, pedido, fn) { construindo = true; try { await agente.aula(o, pedido, fn); } finally { construindo = false; dormir(); } },
+    vista(a) { tela.vista({ peca: null, ...a, yaw: a.yaw ?? m.vista.yaw / D, pitch: a.pitch ?? m.vista.pitch / D }); },
+    fecharFicha() { if (sel) escolher(null); },
+    mudou(ativa) { for (const id of ['abas', 'conversa', 'pecas']) $(id).inert = ativa; $('aulaAbre').hidden = ativa; if (ativa) { if (sel) escolher(null); acordada(); } else dormir(); }
+  });
+  $('aulaAbre').addEventListener('click', () => { if (!construindo) aula.abrir(); });
   $('desfazer').addEventListener('click', () => { if (construindo || !historico.length) return; tela.restaurar(historico.pop()); salvar(); });
 
   const ERROS = {
@@ -320,7 +331,7 @@
     return trabalhar(() => direto ? agente.construir(texto) : agente.responder(texto, fs), () => enviar(texto, fs, direto));
   };
   const trabalhar = async (fn, denovo) => {
-    construindo = true; agente.falha = null; agente.capricho = $('capricho').checked; $('enviar').textContent = 'Parar'; aba('conversa'); acordada();
+    construindo = true; depois = null; $('aulaAbre').disabled = true; agente.falha = null; agente.capricho = $('capricho').checked; $('enviar').textContent = 'Parar'; aba('conversa'); acordada();
     try { await fn(); }
     catch (e) {
       const c = e && e.code; if (!c) console.error(e);
@@ -332,7 +343,8 @@
       if (m && !m.fixo && !m.partes.length) abrir(EX[1].spec, null, EX[1].id);
     }
     if (fala && fala.classList.contains('espera')) fala.remove();
-    fala = null; construindo = false; $('enviar').textContent = 'Enviar'; trava?.release().catch(() => {}); trava = null;
+    fala = null; construindo = false; $('enviar').textContent = 'Enviar'; $('aulaAbre').disabled = false; dormir();
+    if (depois) { const f = depois; depois = null; f(); }
   };
   $('form').addEventListener('submit', e => { e.preventDefault(); if (construindo) { agente.parar(); return; } const t = $('msg').value.trim(), fs = fotos; if (!(t || fs.length) || !agente) return; const s = assunto; $('msg').value = ''; fotos = []; mostraFotos(); aviso(''); sobreQue(null); enviar(s && t ? `Sobre a peça ${s.nome}: ${t}` : t, fs); });
   $('tiraAssunto').addEventListener('click', () => { sobreQue(null); $('msg').focus(); });
@@ -393,5 +405,5 @@
   };
   casaFicha(); abrir(EX[1].spec, null, EX[1].id); bib.chegou();
   const laco = t => { if (!vivo) return; quadro(t); requestAnimationFrame(laco); }; requestAnimationFrame(laco);
-  window.lcTeste = { parar() { vivo = false; }, quadro() { Object.assign(at, alvo); m.pose(at); v.jump(); quadro(performance.now(), true); }, abrir, EX, escolher, tela, alvo, miniatura, bib, caixa, get m() { return m; } };
+  window.lcTeste = { parar() { vivo = false; }, quadro() { Object.assign(at, alvo); m.pose(at); v.jump(); quadro(performance.now(), true); }, abrir, EX, escolher, tela, alvo, miniatura, bib, caixa, aula, pegar: (x, y) => v.pick(x, y, 1), get m() { return m; } };
 }

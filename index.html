@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Life Constructor</title>
-<meta name="claude:search" content="Agente de IA em português que constrói objetos em 3D a partir de um pedido por texto. A pessoa digita um objeto ou envia uma foto dele, a IA reconhece, pesquisa na web, modela peça por peça como ilustração técnica de traço fino e conversa sobre ele. Dá para girar, cortar, separar as peças, ver funcionando, clicar em cada componente e pedir mudanças. Tem biblioteca de modelos prontos com busca, categorias e link para cada um: motor, olho humano, Sputnik, Hubble, garrafa térmica. Também: visualizador 3D, vista explodida, cutaway, texto para 3D, foto para 3D.">
+<meta name="claude:search" content="Agente de IA em português que constrói objetos em 3D a partir de um pedido por texto. A pessoa digita um objeto ou envia uma foto dele, a IA reconhece, pesquisa na web, modela peça por peça como ilustração técnica de traço fino e conversa sobre ele. Dá para girar, cortar, separar as peças, ver funcionando, clicar em cada componente e pedir mudanças. Tem biblioteca de modelos prontos com busca, categorias e link para cada um: motor, olho humano, Sputnik, Hubble, garrafa térmica. Modo aula: passeio narrado pelas peças, com quiz. Também: visualizador 3D, vista explodida, cutaway, texto para 3D, foto para 3D.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="artifact-thumbnail" href="thumb.png">
 <link rel="stylesheet" href="app.css">
@@ -34,6 +34,7 @@
   <label for="separar">Separar <input id="separar" type="range" min="0" max="100" value="0"></label>
   <button id="funcionar" type="button" aria-pressed="false">Funcionar</button>
   <button id="inicio" type="button">Início</button>
+  <button id="aulaAbre" type="button">Aula</button>
 </div>
 <aside>
   <div role="tablist" id="abas">
@@ -70,6 +71,12 @@
     <p id="aprox"></p>
     <div id="fontes"></div>
   </div>
+  <section id="aula" hidden aria-labelledby="aTit">
+    <div id="aTopo"><span id="aOnde"></span><button id="aVoz" type="button" aria-pressed="true">Voz ligada</button><span id="aSlot" hidden></span><button id="aSair" type="button" aria-label="Sair da aula">×</button></div>
+    <div id="aTrilho"><div id="aBarra"></div></div>
+    <div id="aCorpo"><h2 id="aTit"></h2><p id="aFala"></p><div id="aMais"></div></div>
+    <div id="aPe"><button id="aVoltar" type="button">Voltar</button><button id="aPausa" type="button">Pausar</button><button id="aAvancar" type="button">Próxima</button></div>
+  </section>
 </aside>
 <dialog id="modelos" aria-labelledby="tBib">
   <button id="mFechar" type="button" aria-label="Fechar">×</button>
@@ -111,6 +118,8 @@
 <script src="js/exemplos.js"></script>
 <script src="js/acervo.js"></script>
 <script src="js/sputnik.js"></script>
+<script src="js/aulas.js"></script>
+<script src="js/aula.js"></script>
 <script src="js/agente.js"></script>
 <script src="js/biblioteca.js"></script>
 <script src="js/app.js"></script>
