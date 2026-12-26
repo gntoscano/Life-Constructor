@@ -7,11 +7,13 @@ Abra `index.html` com dois cliques para explorar os modelos prontos. A conversa 
 - `index.html`, `app.css`, `js/app.js`: tela, conversa, controles, miniaturas e modelos guardados
 - `js/agente.js`: o agente (instruções, reconhecimento por foto, pesquisa, modelagem, conferência, alterações). Para usar outra IA, troque a função `pedir`
 - `js/formas.js`: as formas que a IA pode usar, descritas em dados, nunca em código
-- `js/modelo.js`: monta o modelo, com corte, vista separada e movimento
+- `js/modelo.js`: monta o modelo, com corte, movimento e vista separada (afasta as peças até nenhuma encostar em outra)
 - `js/viewer.js`: motor de desenho e câmera
 - `js/biblioteca.js`: biblioteca pública (busca, categorias, publicar) e o link de cada modelo, `#m-<id>`. Cartões em `biblioteca/<id>` e desenhos em `modelos/<id>` no banco do artifact; só editores escrevem
 - `js/exemplos.js`, `js/acervo.js`: motor de quatro tempos, olho humano, telescópio Hubble e garrafa térmica; miniaturas em `img/`
 - `sputnik.html`, `sputnik.css`, `js/sputnik.js`, `js/sputnik-app.js`: o Sputnik 1 feito à mão
 - `vendor/three.min.js`: three.js r160 (licença MIT)
+
+Se a tela apagar ou a rede cair durante uma criação, o app espera a pessoa voltar e refaz só a etapa interrompida. O que já ficou pronto é guardado na área particular dela, para continuar mesmo depois de recarregar.
 
 As regras de modelagem seguem os princípios da skill Anatomy: objeto real, muitas peças pequenas com função, nada flutuando.

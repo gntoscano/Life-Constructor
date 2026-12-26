@@ -136,7 +136,7 @@
       this.rings.frustumCulled = false;
       this.over = new T.Scene(); this.over.add(this.rings);
       // câmera em órbita: valores atuais (c) correm atrás dos desejados (w)
-      this.c = { yaw: 0, pitch: 0, dist: 20, x: 0, y: 0, z: 0 };
+      this.c = { yaw: 0, pitch: 0, dist: 20, x: 0, y: 0, z: 0, sx: 0, sy: 0 };      // sx, sy: deslocamento na tela, em meias telas
       this.w = { ...this.c };
       this.dirty = true;
       new ResizeObserver(() => { this.size(); this.onresize && this.onresize(); }).observe(host);
@@ -204,7 +204,7 @@
     draw() {
       const { r, cam, c } = this;
       cam.position.set(c.x + c.dist * Math.sin(c.yaw) * Math.cos(c.pitch), c.y + c.dist * Math.sin(c.pitch), c.z + c.dist * Math.cos(c.yaw) * Math.cos(c.pitch));
-      cam.lookAt(c.x, c.y, c.z); cam.updateMatrixWorld(); this.root.updateMatrixWorld(true); this.planos();
+      cam.lookAt(c.x, c.y, c.z); cam.translateX(-c.sx * this.tan.x * c.dist); cam.translateY(-c.sy * this.tan.y * c.dist); cam.updateMatrixWorld(); this.root.updateMatrixWorld(true); this.planos();
       const p = this.u.uPaper.value;
       for (const m of this.meshes) m.material = m.userData.C;
       r.setRenderTarget(this.tC); r.setClearColor(new T.Color(p.x, p.y, p.z), 1); r.clear(true, true, true); r.render(this.scene, cam);

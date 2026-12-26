@@ -33,7 +33,7 @@ canvas{display:block;width:100%;height:100%;cursor:grab;outline-offset:-3px}canv
 input[type=range]{flex:1;accent-color:var(--acento);height:32px;margin:0;cursor:pointer}
 #controles button{border:1px solid var(--fio);border-radius:4px;white-space:nowrap}
 #controles button:hover{border-color:var(--traco)}#controles [aria-pressed=true]{border-color:var(--acento);color:var(--acento)}
-aside{grid-column:2;grid-row:2/4;border-left:1px solid var(--fio);display:flex;flex-direction:column;min-height:0}
+aside{position:relative;grid-column:2;grid-row:2/4;border-left:1px solid var(--fio);display:flex;flex-direction:column;min-height:0}
 #abas{display:flex;padding:0 10px;border-bottom:1px solid var(--fio);flex:none}
 #abas button{font-size:15px;color:var(--fraco)}#abas [aria-selected=true]{color:var(--texto);box-shadow:inset 0 -2px var(--acento)}
 #conversa,#pecas{flex:1;min-height:0;display:flex;flex-direction:column}
@@ -99,7 +99,8 @@ input[type=search]:focus,input[type=text]:focus{border-color:var(--traco);outlin
   #topo button{padding:0 7px;white-space:nowrap;font-size:13.5px}#topo strong{font-size:14px;white-space:nowrap}#mBib,#mMeusP,#publicar,#mLink{padding:12px 16px 20px}.grade{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 12px}
   #falas{padding:12px 16px}#boasvindas h2{font-size:20px}#pecas{padding:12px 16px}
   #form{padding:8px 16px 4px}#form textarea{height:44px}#form>div{margin-top:4px}.largo{display:none}#fLista li{width:60px;height:60px}
-  #ficha{left:8px;bottom:8px;width:calc(100% - 16px);max-height:56%;padding:10px 14px 0}
+  aside #ficha{inset:0;width:auto;max-height:none;border:0;border-radius:0;padding:12px 16px 4px;z-index:1}
 }
 @media(prefers-reduced-motion:reduce){.passo.vivo::before{animation:none}}
 .acao{align-self:flex-start;border:1px solid var(--acento);color:var(--acento);border-radius:4px}
+.parado{padding:12px 14px;border:1px solid var(--acento);border-radius:4px}.parado .acao{margin:10px 8px 0 0}

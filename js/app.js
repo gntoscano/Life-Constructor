@@ -23,13 +23,17 @@
     const { f, r, u } = base(yaw, pitch), meio = a => { let x = 1e9, y = -1e9; for (const p of pts) { const k = p.dot(a); x = Math.min(x, k); y = Math.max(y, k); } return (x + y) / 2; };
     const c = r.clone().multiplyScalar(meio(r)).addScaledVector(u, meio(u)).addScaledVector(f, meio(f)); let dist = 4;
     for (const p of pts) { const w = p.clone().sub(c); dist = Math.max(dist, Math.abs(w.dot(r)) / v.tan.x / folga + w.dot(f), Math.abs(w.dot(u)) / v.tan.y / folga + w.dot(f)); }
-    return { x: c.x, y: c.y, z: c.z, dist: Math.min(108, dist), yaw, pitch };
+    return { x: c.x, y: c.y, z: c.z, dist: Math.min(108, dist), yaw, pitch, sx: 0, sy: 0 };
   };
   const enquadrar = () => {
     if (!m) return;
     const pts = m.cantos(alvo.e, sel); if (sel && m.fixo) m.pose(at); if (!pts.length) return;
     const k = caber(pts, v.w.yaw, v.w.pitch);
-    if (sel) k.dist = Math.max(k.dist * 1.5, caber(m.cantos(alvo.e), v.w.yaw, v.w.pitch).dist * .42);
+    if (sel) {
+      k.dist = Math.max(k.dist * 1.5, caber(m.cantos(alvo.e), v.w.yaw, v.w.pitch).dist * .42);
+      const f = $('ficha');      // no computador a ficha fica sobre o desenho: a peça vai para o espaço livre ao lado ou acima dela
+      if (!f.hidden && palco.contains(f)) { const W = palco.clientWidth, H = palco.clientHeight, x = (f.offsetLeft + f.offsetWidth) / W, y = (H - f.offsetTop) / H; if (x < .6) { k.sx = x; k.dist /= Math.max(.6, 1 - x); } else { k.sy = y; k.dist /= Math.max(.5, 1 - y); } }
+    }
     Object.assign(v.w, k); v.dirty = true;
   };
   const angulo = (yaw, pitch) => { v.w.yaw = Math.round((v.w.yaw - yaw) / (2 * Math.PI)) * 2 * Math.PI + yaw; v.w.pitch = Math.min(1.45, Math.max(-1.45, pitch)); };
@@ -37,12 +41,15 @@
   // ---------- peças
   const parte = id => m && m.partes.find(p => p.id === id);
   const realce = () => v.highlight(x => x.userData.part === sel ? 1 : !sel && x.userData.part === sobre ? .45 : 0, sel ? 1 : 0);
-  const escolher = (id, ler = true) => {
+  // no celular a ficha ocupa o painel de baixo, para não cobrir a peça
+  const estreita = matchMedia('(max-width:820px)'), casaFicha = () => { (estreita.matches ? document.querySelector('aside') : palco).append($('ficha')); if (m) enquadrar(); };
+  estreita.addEventListener('change', () => casaFicha());
+  const escolher = (id, daIA = false) => {
     const p = id && id !== sel ? parte(id) : null; sel = p ? p.id : null;
     for (const b of $('lista').querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.p === sel);
-    $('ficha').hidden = !p; $('tag').textContent = p ? p.nome : '';
+    $('ficha').hidden = !p || (daIA && estreita.matches); $('ficha').scrollTop = 0; $('tag').textContent = p ? p.nome : '';
     if (p) {
-      $('fNome').textContent = p.nome; $('fDado').textContent = p.dado; $('fTxt').textContent = p.txt; $('fAprox').hidden = !p.aprox; $('perguntar').hidden = !ler || !agente;
+      $('fNome').textContent = p.nome; $('fDado').textContent = p.dado; $('fTxt').textContent = p.txt; $('fAprox').hidden = !p.aprox; $('perguntar').hidden = !agente;
       if (!p.casca && m.temCorte && alvo.c < .85 && alvo.e < .4) alvo.c = 1;
     }
     sincroniza(); enquadrar(); realce();
@@ -61,7 +68,7 @@
   };
   $('lista').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) escolher(b.dataset.p); });
   $('fechar').addEventListener('click', () => escolher(null));
-  v.onpick = e => { const id = v.pick(e.clientX, e.clientY, e.pointerType === 'mouse' ? 4 : 9); if (id) { if (id !== sel) escolher(id); } else if (sel) escolher(null); };
+  v.onpick = e => { const id = v.pick(e.clientX, e.clientY, e.pointerType === 'mouse' ? 4 : 9); if (id) { if (id !== sel) escolher(id); else if ($('ficha').hidden) { $('ficha').hidden = false; enquadrar(); } } else if (sel) escolher(null); };
   let hov = null; v.onhover = e => { hov = e; };
   v.canvas.addEventListener('pointerleave', () => { hov = null; if (sobre) { sobre = null; realce(); } });
 
@@ -107,12 +114,29 @@
       const db = await window.claude?.use?.('db'), user = db && await claude.use('user'); bib.liga(db, user).catch(e => console.warn('biblioteca', e));
       const id = user && await user.id(); if (!id) return;
       this.col = db.collection('data/users/' + id); this.log = db.collection('data/users/' + id + '/lists/diagnostico').doc('d' + Date.now().toString(36));
+      this.and = db.collection('data/users/' + id + '/lists/andamento').doc('atual'); if (this.ras) this.rascunhoJa();
       this.col.onSnapshot(s => { this.l = new Map(s.docs.map(d => [d.id, { id: d.id, ...d.data() }])); this.mostra(); }, () => {});
     },
     // motivo das falhas, só na área particular da pessoa
     registro(d) {
       this.diag = d; if (!this.log || this.gravando) return; this.gravando = true;
       const x = JSON.stringify(d); this.log.set({ quando: Date.now(), chamadas: x }).catch(() => {}).then(() => { this.gravando = false; if (JSON.stringify(this.diag) !== x) this.registro(this.diag); });
+    },
+    // criação em andamento: neste navegador na hora, na conta a cada poucos segundos
+    rascunho(r) {
+      const x = r ? { quando: Date.now(), dados: JSON.stringify({ ...r, fotos: undefined }) } : { quando: Date.now(), dados: '' }; this.ras = x;
+      try { localStorage.setItem('lc-andamento', JSON.stringify(x)); } catch (e) { /* sem armazenamento */ }
+      clearTimeout(this.rasT); const falta = r ? Math.max(0, 4000 - (Date.now() - (this.rasQ || 0))) : 0; this.rasT = setTimeout(() => this.rascunhoJa(), falta);
+    },
+    rascunhoJa() {
+      const x = this.ras; clearTimeout(this.rasT); if (!x || !this.and || this.rasG || this.rasF === x) return; this.rasG = true; this.rasQ = Date.now();
+      this.and.set(x).catch(e => console.warn('andamento', e)).then(() => { this.rasG = false; this.rasF = x; if (this.ras !== x) this.rascunhoJa(); });
+    },
+    async parado() {        // a criação que ficou pela metade na última visita, se houver
+      const l = []; try { l.push(JSON.parse(localStorage.getItem('lc-andamento'))); } catch (e) { /* sem armazenamento */ }
+      if (this.and) try { const d = await this.and.get(); if (d.exists) l.push(d.data()); } catch (e) { console.warn('andamento', e); }
+      const x = l.filter(Boolean).sort((a, b) => b.quando - a.quando)[0]; if (!x || !x.dados || Date.now() - x.quando > 3 * 864e5) return null;
+      try { return JSON.parse(x.dados); } catch (e) { return null; }
     },
     async poe(x) {
       this.l.set(x.id, x); this.mostra();
@@ -165,7 +189,31 @@
     for (const c of agente.conversa) if (!/^\(/.test(c.content)) falas.append(el('div', c.role === 'user' ? 'eu' : 'ia', c.content));
     boas.hidden = agente.conversa.length > 0; falas.scrollTop = 1e9;
   };
+  // ---------- tela apagada, outro aplicativo, rede que cai
+  // O navegador do celular corta a ligação com a IA quando a página some. Enquanto há trabalho, pede para a
+  // tela ficar acesa; se mesmo assim a página sumir, espera ela voltar e refaz só a etapa interrompida.
+  let sumiu = 0, bate = Date.now(), trava = null, vigilia = '', retorno = null;
+  const acordada = async () => {
+    if (!construindo || document.hidden || (trava && !trava.released)) return;
+    try { trava = await navigator.wakeLock.request('screen'); vigilia = 'sim'; if (!construindo) trava.release(); } catch (e) { vigilia = String(e?.name || 'sem suporte'); }
+  };
+  document.addEventListener('visibilitychange', () => { sumiu = Date.now(); if (document.hidden) caixa.rascunhoJa(); else acordada(); });
+  addEventListener('pagehide', () => caixa.rascunhoJa()); for (const n of ['online', 'offline']) addEventListener(n, () => { sumiu = Date.now(); });
+  setInterval(() => { const n = Date.now(); if (n - bate > 15000 && !document.hidden) sumiu = n; bate = n; }, 1000);      // relógio parado: o aparelho dormiu
+  const dorme = t => new Promise(r => setTimeout(r, t));
+  const voltar = async (t0, sinal, rede) => {
+    if (Date.now() - bate > 15000) sumiu = Date.now();
+    if (!(document.hidden || !navigator.onLine || sumiu > t0 - 8000)) { if (!rede) return false; await dorme(4000); if (sinal.aborted) throw { code: 'cancelled' }; return true; }
+    retorno ||= (async () => {
+      const p = passo('A conexão caiu. Continuo assim que você voltar');
+      do { while ((document.hidden || !navigator.onLine) && !sinal.aborted) await dorme(400); await dorme(1500); } while ((document.hidden || !navigator.onLine) && !sinal.aborted);
+      if (!sinal.aborted) p.fim('A conexão caiu e eu continuei de onde parei');
+    })().finally(() => { retorno = null; });
+    await retorno; if (sinal.aborted) throw { code: 'cancelled' }; return true;
+  };
   const tela = {
+    volta: voltar, sinais: () => ({ telaAcesa: vigilia }),
+    rascunho() { const r = agente.rascunho(); if (r && agente.obra?.ras === r && agente.obra.m === m && idAtual) r.id = idAtual; caixa.rascunho(r); },
     passo, modelo: () => m, salvar, registro: d => caixa.registro(d),
     oferecer: (r, fn) => oferecer(r, () => trabalhar(fn)),
     estado: () => ({ corte: Math.round(alvo.c * 100), separar: Math.round(alvo.e * 100), peca: sel, funcionar: anda }),
@@ -184,14 +232,14 @@
       return new Promise(r => reduz(k, 1500).toBlob(r, 'image/jpeg', .9));
     },
     fontes: l => l.length && poe(ligacoes(l)),
-    novo() { m = new Modelo(v); idAtual = null; publico = null; sobreQue(null); bib.mudou(null); sel = null; sobre = null; anda = false; tempo = 0; historico.length = 0; $('ficha').hidden = true; Object.assign(at, { e: 0, c: 0 }); Object.assign(alvo, at); angulo(m.vista.yaw, m.vista.pitch); return m; },
+    novo(id = null) { m = new Modelo(v); idAtual = id; publico = null; sobreQue(null); bib.mudou(null); sel = null; sobre = null; anda = false; tempo = 0; historico.length = 0; $('ficha').hidden = true; Object.assign(at, { e: 0, c: 0 }); Object.assign(alvo, at); angulo(m.vista.yaw, m.vista.pitch); return m; },
     mudou() { if (sel && !parte(sel)) escolher(null); m.pose(at); listar(); enquadrar(); realce(); sincroniza(); },
     pronto(manter) { if (!manter) inicio(); else { m.pose(at); listar(); enquadrar(); realce(); sincroniza(); } },
     guardar(s) { historico.push(s); if (historico.length > 20) historico.shift(); sincroniza(); },
     restaurar(s) { m = montar(s); if (sel && !parte(sel)) { sel = null; $('ficha').hidden = true; } m.pose(at); listar(); enquadrar(); realce(); sincroniza(); },
     vista(a) {
       const n = (x, d) => Number.isFinite(+x) && x !== null && x !== '' ? +x : d;
-      if ('peca' in a && a.peca !== sel) escolher(parte(a.peca) ? a.peca : null);
+      if ('peca' in a && a.peca !== sel) escolher(parte(a.peca) ? a.peca : null, true);
       if ('corte' in a && m.temCorte) alvo.c = Math.min(1, Math.max(0, n(a.corte, alvo.c * 100) / 100));
       if ('separar' in a) alvo.e = Math.min(1, Math.max(0, n(a.separar, alvo.e * 100) / 100));
       if ('yaw' in a || 'pitch' in a) angulo(n(a.yaw, v.w.yaw / D) * D, n(a.pitch, v.w.pitch / D) * D);
@@ -272,24 +320,25 @@
     return trabalhar(() => direto ? agente.construir(texto) : agente.responder(texto, fs), () => enviar(texto, fs, direto));
   };
   const trabalhar = async (fn, denovo) => {
-    construindo = true; agente.falha = null; agente.capricho = $('capricho').checked; $('enviar').textContent = 'Parar'; aba('conversa');
+    construindo = true; agente.falha = null; agente.capricho = $('capricho').checked; $('enviar').textContent = 'Parar'; aba('conversa'); acordada();
     try { await fn(); }
     catch (e) {
       const c = e && e.code; if (!c) console.error(e);
       for (const p of [...vivos]) p.erro();
       if (fala && fala.classList.contains('espera')) fala.remove();
       poe(el('div', c === 'cancelled' ? 'passo' : 'ia erro', ERROS[c] || 'A IA não conseguiu terminar esta etapa.'));
-      const d = agente.falha; if (c !== 'cancelled') { if (d) poe(el('div', 'passo', `Detalhe: ${d.etapa}, ${d.codigo}, ${d.s} s`)); if (denovo && c !== 'image_rejected' && !(m.partes.length && agente.faltam().length)) oferecer('Tentar de novo', denovo); }
+      const d = agente.falha; if (c !== 'cancelled') { if (d) poe(el('div', 'passo', `Detalhe: ${d.etapa}, ${d.codigo}, ${d.s} s`)); if (c !== 'image_rejected' && !(m.partes.length && agente.faltam().length)) { const r = agente.ras; if (r?.dossie) oferecer('Continuar de onde parou', () => trabalhar(() => agente.continuar(r), denovo)); else if (denovo) oferecer('Tentar de novo', denovo); } }
+      if (agente.ctl?.signal.aborted) { agente.ras = null; caixa.rascunho(null); }
       if (m && !m.fixo && !m.partes.length) abrir(EX[1].spec, null, EX[1].id);
     }
     if (fala && fala.classList.contains('espera')) fala.remove();
-    fala = null; construindo = false; $('enviar').textContent = 'Enviar';
+    fala = null; construindo = false; $('enviar').textContent = 'Enviar'; trava?.release().catch(() => {}); trava = null;
   };
   $('form').addEventListener('submit', e => { e.preventDefault(); if (construindo) { agente.parar(); return; } const t = $('msg').value.trim(), fs = fotos; if (!(t || fs.length) || !agente) return; const s = assunto; $('msg').value = ''; fotos = []; mostraFotos(); aviso(''); sobreQue(null); enviar(s && t ? `Sobre a peça ${s.nome}: ${t}` : t, fs); });
   $('tiraAssunto').addEventListener('click', () => { sobreQue(null); $('msg').focus(); });
   $('msg').addEventListener('keydown', e => { if (e.key === 'Backspace' && assunto && !$('msg').value) sobreQue(null); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!construindo) $('form').requestSubmit(); } });
   $('sugestoes').replaceChildren(...['Máquina de café espresso', 'Coração humano', 'Câmera fotográfica de filme', 'Relógio de pêndulo'].map(t => { const b = el('button', '', t); b.type = 'button'; b.onclick = () => enviar(t, [], true); return b; }));
-  $('perguntar').addEventListener('click', () => { const p = parte(sel); if (!p) return; aba('conversa'); sobreQue(p); $('msg').focus(); });
+  $('perguntar').addEventListener('click', () => { const p = parte(sel); if (!p) return; if (estreita.matches) $('ficha').hidden = true; aba('conversa'); sobreQue(p); $('msg').focus(); });
 
   const aba = k => { for (const [b, p] of [['abaConversa', 'conversa'], ['abaPecas', 'pecas']]) { $(b).setAttribute('aria-selected', p === k); $(p).hidden = p !== k; } };
   $('abaConversa').addEventListener('click', () => aba('conversa')); $('abaPecas').addEventListener('click', () => aba('pecas'));
@@ -299,11 +348,19 @@
 
   // ---------- liga a IA
   const semIA = () => { $('aviso').hidden = false; $('aviso').textContent = 'A conversa funciona com o app aberto no claude.ai, com a sua conta. Aqui você ainda pode explorar os modelos.'; for (const b of [$('enviar'), $('msg'), ...$('sugestoes').children]) b.disabled = true; };
+  const ofereceContinuar = async () => {
+    const r = await caixa.parado(); if (!r || construindo || agente.conversa.length) return;
+    const n = r.plano.length, d = el('div', 'parado'), sim = el('button', 'acao', 'Continuar'), nao = el('button', '', 'Descartar'), tira = () => d.remove();
+    d.append(el('p', '', `A criação de “${r.objeto}” parou no meio${n ? `, com ${r.pecas.length} de ${r.fechado ? n : 'pelo menos ' + n} peças prontas` : ''}.${r.visto ? ' As fotos não ficam guardadas: sigo pela descrição que fiz delas.' : ''}`), sim, nao);
+    sim.type = nao.type = 'button'; sim.onclick = () => { if (construindo) return; tira(); boas.hidden = true; trabalhar(() => agente.continuar(r)); }; nao.onclick = () => { tira(); caixa.rascunho(null); };
+    falas.prepend(d); falas.scrollTop = 0;
+  };
   (async () => {
-    caixa.liga().catch(e => console.warn('guardados', e));
+    const guardados = caixa.liga().catch(e => console.warn('guardados', e));
     const sample = await window.claude?.use?.('sample'); if (!sample) return semIA();
     const lim = await sample.limits().catch(() => ({})); agente = new Agente(sample, lim, tela); agente.dossie = dossieEspera;
     maxFotos = Math.min(4, lim.images?.maxCount || 0); $('foto').hidden = $('verFoto').hidden = !maxFotos;
+    guardados.then(ofereceContinuar).catch(e => console.warn('andamento', e));
   })().catch(semIA);
 
   // ---------- quadro a quadro
@@ -334,7 +391,7 @@
     if (v.dirty || forca) { v.dirty = false; v.draw(); rotulo(!move && !mexe && !anda); if (move || mexe) assenta = true; }
     else if (assenta) { assenta = false; if (sel) rotulo(true); }
   };
-  abrir(EX[1].spec, null, EX[1].id); bib.chegou();
+  casaFicha(); abrir(EX[1].spec, null, EX[1].id); bib.chegou();
   const laco = t => { if (!vivo) return; quadro(t); requestAnimationFrame(laco); }; requestAnimationFrame(laco);
   window.lcTeste = { parar() { vivo = false; }, quadro() { Object.assign(at, alvo); m.pose(at); v.jump(); quadro(performance.now(), true); }, abrir, EX, escolher, tela, alvo, miniatura, bib, caixa, get m() { return m; } };
 }
