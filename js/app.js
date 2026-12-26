@@ -161,7 +161,7 @@
   const vivos = new Set(); let fala = null;
   const zeraConversa = x => {
     falas.replaceChildren(boas); if (!agente) return;
-    agente.conversa = []; agente.dossie = x?.dossie || ''; try { agente.conversa = JSON.parse(x?.conversa || '[]'); } catch (e) { /* conversa antiga ilegível */ }
+    agente.conversa = []; agente.fotos = []; agente.dossie = x?.dossie || ''; try { agente.conversa = JSON.parse(x?.conversa || '[]'); } catch (e) { /* conversa antiga ilegível */ }
     for (const c of agente.conversa) if (!/^\(/.test(c.content)) falas.append(el('div', c.role === 'user' ? 'eu' : 'ia', c.content));
     boas.hidden = agente.conversa.length > 0; falas.scrollTop = 1e9;
   };
@@ -208,18 +208,51 @@
     not_granted: 'Para eu responder, é preciso permitir que este app use o Claude. Recarregue a página e escolha permitir.',
     sampling_disabled: 'O Claude não está disponível nesta conta.', rate_limited: 'O limite de uso foi atingido agora. Espere um pouco e tente de novo.',
     session_expired: 'Sua sessão expirou. Entre de novo no Claude e tente outra vez.', refused: 'Não posso ajudar com esse pedido. Tente outro objeto.',
+    image_rejected: 'O Claude não aceitou essa foto. Tente outra, em JPG ou PNG.', images_unavailable: 'O envio de fotos não está disponível nesta conta. Escreva o nome do objeto.',
     sem_modelo: 'Não consegui montar esse modelo. Tente descrever o objeto com mais detalhes.', cancelled: 'Parei.'
   };
   let agente = null;
   const oferecer = (rotulo, fn) => { const b = poe(el('button', 'acao', rotulo)); b.type = 'button'; b.onclick = () => { if (construindo) return; b.remove(); fn(); }; desce(); };
   // assunto: a peça de que a próxima mensagem trata. Só vale enquanto a etiqueta está no formulário.
   const sobreQue = p => { assunto = p ? { id: p.id, nome: p.nome } : null; $('assunto').hidden = !p; $('assuntoTxt').textContent = p ? 'Sobre ' + p.nome : ''; };
-  const enviar = texto => {
-    texto = texto.trim(); if (!texto || !agente || construindo) return;
-    boas.hidden = true; poe(el('div', 'eu', texto)); fala = poe(el('div', 'ia espera', 'Pensando…')); falas.scrollTop = 1e9;
-    return trabalhar(() => agente.responder(texto), texto);
+  // ---------- fotos: escolhidas, coladas ou arrastadas; reduzidas aqui, o que também tira local e data do arquivo
+  let fotos = [], maxFotos = 0;
+  const DICA = $('msg').placeholder;
+  const mostraFotos = () => {
+    $('fotos').hidden = !fotos.length; $('foto').disabled = fotos.length >= maxFotos; $('msg').placeholder = fotos.length ? 'Opcional. Ex.: notebook gamer' : DICA;
+    $('fLista').replaceChildren(...fotos.map((f, i) => {
+      const li = el('li'), im = el('img'), b = el('button', '', '×'); im.src = f.mini; im.alt = `Foto ${i + 1}`; b.type = 'button'; b.setAttribute('aria-label', `Tirar a foto ${i + 1}`);
+      b.onclick = () => { fotos = fotos.filter(x => x !== f); mostraFotos(); $('msg').focus(); }; li.append(im, b); return li;
+    }));
   };
-  const trabalhar = async (fn, texto) => {
+  const aviso = t => { $('aviso').textContent = t; $('aviso').hidden = !t; };
+  const reduz = (img, lado) => { const f = Math.min(1, lado / Math.max(img.width, img.height)), k = document.createElement('canvas'), x = k.getContext('2d'); k.width = Math.max(1, Math.round(img.width * f)); k.height = Math.max(1, Math.round(img.height * f)); x.fillStyle = '#fff'; x.fillRect(0, 0, k.width, k.height); x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, k.width, k.height); return k; };
+  const juntar = async lista => {
+    if (!maxFotos) return; aviso(''); aba('conversa'); let sobra = false, ruim = false;
+    for (const a of lista) {
+      if (fotos.length >= maxFotos) { sobra = true; break; }
+      try {
+        const img = await createImageBitmap(a, { imageOrientation: 'from-image' }), blob = await new Promise(r => reduz(img, 1500).toBlob(r, 'image/jpeg', .88)), mini = reduz(img, 200).toDataURL('image/jpeg', .75);
+        img.close(); if (!blob) throw 0; if (fotos.length < maxFotos) fotos.push({ blob, mini });
+      } catch (e) { ruim = true; }
+    }
+    mostraFotos(); if (ruim) aviso('Não consegui ler esse arquivo. Envie a foto em JPG ou PNG.'); else if (sobra) aviso(`Cabem até ${maxFotos} fotos por vez.`);
+    if (fotos.length) $('msg').focus();
+  };
+  const imagens = l => [...(l || [])].filter(f => /^image\//.test(f.type));
+  for (const id of ['foto', 'verFoto']) $(id).addEventListener('click', () => $('arquivo').click());
+  $('arquivo').addEventListener('change', e => { const l = [...e.target.files]; e.target.value = ''; juntar(l); });
+  addEventListener('paste', e => { const l = imagens(e.clipboardData?.files); if (l.length && maxFotos) { e.preventDefault(); juntar(l); } });
+  addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
+  addEventListener('drop', e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); juntar(imagens(e.dataTransfer.files)); });
+
+  const enviar = (texto, fs = []) => {
+    texto = texto.trim(); if (!(texto || fs.length) || !agente || construindo) return;
+    boas.hidden = true; const eu = poe(el('div', 'eu', texto));
+    if (fs.length) { const d = el('div', 'anexos'); d.append(...fs.map((f, i) => { const im = el('img'); im.src = f.mini; im.alt = `Foto ${i + 1} enviada`; return im; })); eu.prepend(d); } fala = poe(el('div', 'ia espera', 'Pensando…')); falas.scrollTop = 1e9;
+    return trabalhar(() => agente.responder(texto, fs.map(f => f.blob)), () => enviar(texto, fs));
+  };
+  const trabalhar = async (fn, denovo) => {
     construindo = true; agente.falha = null; agente.capricho = $('capricho').checked; $('enviar').textContent = 'Parar'; aba('conversa');
     try { await fn(); }
     catch (e) {
@@ -227,13 +260,13 @@
       for (const p of [...vivos]) p.erro();
       if (fala && fala.classList.contains('espera')) fala.remove();
       poe(el('div', c === 'cancelled' ? 'passo' : 'ia erro', ERROS[c] || 'A IA não conseguiu terminar esta etapa.'));
-      const d = agente.falha; if (c !== 'cancelled') { if (d) poe(el('div', 'passo', `Detalhe: ${d.etapa}, ${d.codigo}, ${d.s} s`)); if (texto && !(m.partes.length && agente.faltam().length)) oferecer('Tentar de novo', () => enviar(texto)); }
+      const d = agente.falha; if (c !== 'cancelled') { if (d) poe(el('div', 'passo', `Detalhe: ${d.etapa}, ${d.codigo}, ${d.s} s`)); if (denovo && c !== 'image_rejected' && !(m.partes.length && agente.faltam().length)) oferecer('Tentar de novo', denovo); }
       if (m && !m.fixo && !m.partes.length) abrir(EX[1].spec, null, EX[1].id);
     }
     if (fala && fala.classList.contains('espera')) fala.remove();
     fala = null; construindo = false; $('enviar').textContent = 'Enviar';
   };
-  $('form').addEventListener('submit', e => { e.preventDefault(); if (construindo) { agente.parar(); return; } const t = $('msg').value.trim(); if (!t || !agente) return; const s = assunto; $('msg').value = ''; sobreQue(null); enviar(s ? `Sobre a peça ${s.nome}: ${t}` : t); });
+  $('form').addEventListener('submit', e => { e.preventDefault(); if (construindo) { agente.parar(); return; } const t = $('msg').value.trim(), fs = fotos; if (!(t || fs.length) || !agente) return; const s = assunto; $('msg').value = ''; fotos = []; mostraFotos(); aviso(''); sobreQue(null); enviar(s && t ? `Sobre a peça ${s.nome}: ${t}` : t, fs); });
   $('tiraAssunto').addEventListener('click', () => { sobreQue(null); $('msg').focus(); });
   $('msg').addEventListener('keydown', e => { if (e.key === 'Backspace' && assunto && !$('msg').value) sobreQue(null); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!construindo) $('form').requestSubmit(); } });
   $('sugestoes').replaceChildren(...['Máquina de café espresso', 'Coração humano', 'Câmera fotográfica de filme', 'Relógio de pêndulo'].map(t => { const b = el('button', '', t); b.type = 'button'; b.onclick = () => enviar(t); return b; }));
@@ -251,6 +284,7 @@
     caixa.liga().catch(e => console.warn('guardados', e));
     const sample = await window.claude?.use?.('sample'); if (!sample) return semIA();
     const lim = await sample.limits().catch(() => ({})); agente = new Agente(sample, lim, tela); agente.dossie = dossieEspera;
+    maxFotos = Math.min(4, lim.images?.maxCount || 0); $('foto').hidden = $('verFoto').hidden = !maxFotos;
   })().catch(semIA);
 
   // ---------- quadro a quadro

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Life Constructor</title>
-<meta name="claude:search" content="Agente de IA em português que constrói objetos em 3D a partir de um pedido por texto. A pessoa digita um objeto, a IA pesquisa na web, modela peça por peça como ilustração técnica de traço fino e conversa sobre ele. Dá para girar, cortar, separar as peças, ver funcionando, clicar em cada componente e pedir mudanças. Tem biblioteca de modelos prontos com busca, categorias e link para cada um: motor, olho humano, Sputnik, Hubble, garrafa térmica. Também: visualizador 3D, vista explodida, cutaway, texto para 3D.">
+<meta name="claude:search" content="Agente de IA em português que constrói objetos em 3D a partir de um pedido por texto. A pessoa digita um objeto ou envia uma foto dele, a IA reconhece, pesquisa na web, modela peça por peça como ilustração técnica de traço fino e conversa sobre ele. Dá para girar, cortar, separar as peças, ver funcionando, clicar em cada componente e pedir mudanças. Tem biblioteca de modelos prontos com busca, categorias e link para cada um: motor, olho humano, Sputnik, Hubble, garrafa térmica. Também: visualizador 3D, vista explodida, cutaway, texto para 3D, foto para 3D.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="artifact-thumbnail" href="thumb.png">
 <link rel="stylesheet" href="app.css">
@@ -44,7 +44,8 @@
     <div id="falas" aria-live="polite">
       <div id="boasvindas">
         <h2>O que vamos construir?</h2>
-        <p>Digite um objeto. Eu pesquiso, modelo em 3D e explico cada peça. Depois é só pedir mudanças ou tirar dúvidas.</p>
+        <p>Digite um objeto ou envie uma foto dele. Eu pesquiso, modelo em 3D e explico cada peça. Depois é só pedir mudanças ou tirar dúvidas.</p>
+        <button id="verFoto" type="button" hidden>Tirar ou enviar uma foto</button>
         <div id="sugestoes"></div>
         <button id="verBiblioteca" type="button">Ver modelos prontos na biblioteca</button>
       </div>
@@ -52,9 +53,12 @@
     <form id="form">
       <p id="assunto" hidden><span id="assuntoTxt"></span><button id="tiraAssunto" type="button" aria-label="Não perguntar sobre esta peça">×</button></p>
       <label class="oculto" for="msg">Mensagem</label>
+      <div id="fotos" hidden><ul id="fLista"></ul><p>A foto vai para o Claude pela sua conta. O app não a guarda.</p></div>
       <textarea id="msg" rows="2" maxlength="4000" placeholder="Ex.: máquina de costura"></textarea>
       <div>
-        <label for="capricho" id="lCapricho"><input id="capricho" type="checkbox"> Mais detalhes, mais lento</label>
+        <button id="foto" type="button" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3.5 7.5h4l1.6-2.5h5.8l1.6 2.5h4v11.5h-17z"/><circle cx="12" cy="13" r="3.6"/></svg>Foto</button>
+        <input id="arquivo" type="file" accept="image/*" multiple hidden>
+        <label for="capricho" id="lCapricho"><input id="capricho" type="checkbox"><span>Mais detalhes<span class="largo">, mais lento</span></span></label>
         <button id="enviar" type="submit">Enviar</button>
       </div>
       <p id="aviso" hidden></p>

@@ -130,7 +130,7 @@
       try {
         const spec = JSON.parse(x.spec); spec.cabeca = { ...spec.cabeca, nome }; const k = this.doMeu(x.id);
         const id = k?.id || `${Modelo.slug(nome).slice(0, 40).replace(/-$/, '') || 'modelo'}-${Math.random().toString(36).slice(2, 7)}`;
-        await prazo(this.db.doc('modelos/' + id).set({ spec: JSON.stringify(spec), dossie: x.dossie || '' }), 30000);
+        await prazo(this.db.doc('modelos/' + id).set({ spec: JSON.stringify(spec), dossie: String(x.dossie || '').replace(/^FOTO DA PESSOA:[^\n]*\n+/, '') }), 30000);
         await prazo(this.db.doc('biblioteca/' + id).set({ nome, cat: cat($('pCat').value), sub: String(spec.cabeca.sub || '').slice(0, 80), mini: imagem(x.mini), busca: spec.pecas.map(p => p.nome).join(' ').slice(0, 900), quando: Math.max(Date.now(), x.quando || 0), origem: x.id }), 30000);
         this.cat = ''; $('busca').value = ''; this.linkId = id; $('lUrl').value = `${APP}#m-${id}`; $('lTit').textContent = 'Está na biblioteca';
         $('lNota').textContent = 'Este é o link do modelo. Outras pessoas só conseguem abri-lo se o app estiver compartilhado no menu Compartilhar do Claude.'; this.aba('link'); this.cabecalho();

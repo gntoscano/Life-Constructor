@@ -5,7 +5,7 @@ Um agente de IA que constrói objetos em 3D. A pessoa digita um objeto; a IA pes
 Abra `index.html` com dois cliques para explorar os modelos prontos. A conversa com a IA funciona no app publicado no claude.ai, com a conta de quem abre.
 
 - `index.html`, `app.css`, `js/app.js`: tela, conversa, controles, miniaturas e modelos guardados
-- `js/agente.js`: o agente (instruções, pesquisa, modelagem, conferência, alterações). Para usar outra IA, troque a função `pedir`
+- `js/agente.js`: o agente (instruções, reconhecimento por foto, pesquisa, modelagem, conferência, alterações). Para usar outra IA, troque a função `pedir`
 - `js/formas.js`: as formas que a IA pode usar, descritas em dados, nunca em código
 - `js/modelo.js`: monta o modelo, com corte, vista separada e movimento
 - `js/viewer.js`: motor de desenho e câmera
