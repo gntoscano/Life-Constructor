@@ -14,7 +14,7 @@
   new MutationObserver(pintar).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
   // ---------- estado
-  let m = null, idAtual = null, sel = null, sobre = null, anda = false, tempo = 0, construindo = false;
+  let m = null, idAtual = null, publico = null, assunto = null, sel = null, sobre = null, anda = false, tempo = 0, construindo = false;
   const alvo = { e: 0, c: 0 }, at = { e: 0, c: 0 }, historico = [];
 
   // ---------- câmera
@@ -80,11 +80,23 @@
     if (spec.fixo) return new SputnikPronto(v);
     const o = new Modelo(v); o.aplicar({ t: 'modelo', ...spec.cabeca }); for (const p of spec.pecas || []) o.aplicar({ t: 'peca', ...p }); return o;
   };
-  const abrir = (spec, id = null) => {
-    m = montar(spec); idAtual = id; anda = false; tempo = 0; sel = null; historico.length = 0;
-    Object.assign(at, { e: 0, c: m.temCorte ? 1 : 0 }); Object.assign(alvo, at); m.pose(at); listar(); inicio(); v.jump();
+  const abrir = (spec, id = null, pub = null) => {
+    m = montar(spec); idAtual = id; publico = pub; sobreQue(null); anda = false; tempo = 0; sel = null; historico.length = 0;
+    Object.assign(at, { e: 0, c: m.temCorte ? 1 : 0 }); Object.assign(alvo, at); m.pose(at); listar(); inicio(); v.jump(); bib.mudou(pub);
   };
-  const EX = [['motor', 'Motor de quatro tempos', EXEMPLOS.motor], ['olho', 'Olho humano', EXEMPLOS.olho], ['sputnik', 'Sputnik 1', { fixo: 'sputnik' }]];
+  // modelos que vêm com o app; as peças entram na busca da biblioteca
+  const EX = [['hubble', 'espaco', EXEMPLOS.hubble], ['motor', 'maquinas', EXEMPLOS.motor], ['olho', 'corpo', EXEMPLOS.olho], ['garrafa', 'casa', EXEMPLOS.garrafa],
+    ['sputnik', 'espaco', { fixo: 'sputnik', cabeca: { nome: 'Sputnik 1', sub: '4 de outubro de 1957' }, pecas: [{ nome: 'satélite antena bateria transmissor' }] }]]
+    .map(([id, cat, spec]) => ({ id, cat, spec, nome: spec.cabeca.nome, sub: spec.cabeca.sub, mini: `img/${id}.jpg`, busca: spec.pecas.map(p => p.nome).join(' ') }));
+
+  // ---------- biblioteca pública e links (js/biblioteca.js)
+  const bib = new Biblioteca({
+    prontos: EX, meus: () => caixa.lista(), atual: () => ({ id: idAtual, pub: publico }), ocupado: () => construindo,
+    abrir(spec, { pub, dossie = '', manter }) { abrir(spec, null, pub); if (!agente) dossieEspera = dossie; else if (manter) agente.dossie = dossie; else zeraConversa({ dossie }); },
+    abrirMeu: x => abrirMeu(x), apagar: id => { caixa.tira(id).catch(() => {}); if (id === idAtual) { idAtual = null; bib.cabecalho(); } },
+    soltar() { publico = null; bib.mudou(null); }, criar: t => enviar(t)
+  });
+  let dossieEspera = '';
 
   // ---------- guardar: na conta da pessoa (db) ou, sem ela, neste navegador
   const caixa = {
@@ -92,7 +104,8 @@
     async liga() {
       try { for (const x of JSON.parse(localStorage.getItem('lc-modelos') || '[]')) this.l.set(x.id, x); } catch (e) { /* sem armazenamento */ }
       this.mostra();
-      const db = await window.claude?.use?.('db'), user = db && await claude.use('user'), id = user && await user.id(); if (!id) return;
+      const db = await window.claude?.use?.('db'), user = db && await claude.use('user'); bib.liga(db, user).catch(e => console.warn('biblioteca', e));
+      const id = user && await user.id(); if (!id) return;
       this.col = db.collection('data/users/' + id); this.log = db.collection('data/users/' + id + '/lists/diagnostico').doc('d' + Date.now().toString(36));
       this.col.onSnapshot(s => { this.l = new Map(s.docs.map(d => [d.id, { id: d.id, ...d.data() }])); this.mostra(); }, () => {});
     },
@@ -107,26 +120,34 @@
       else localStorage.setItem('lc-modelos', JSON.stringify([...this.l.values()].slice(-30)));
     },
     async tira(id) { this.l.delete(id); this.mostra(); if (this.col) await this.col.doc(id).delete(); else localStorage.setItem('lc-modelos', JSON.stringify([...this.l.values()])); },
-    mostra() {
-      const l = [...this.l.values()].sort((a, b) => (b.quando || 0) - (a.quando || 0)); $('mNada').hidden = l.length > 0;
-      $('mMeus').replaceChildren(...l.map(x => {
-        const li = el('li'), a = el('button', '', String(x.nome || 'Sem nome')), t = el('button', '', 'Apagar'); a.type = t.type = 'button';
-        a.onclick = () => { if (construindo) return; try { const s = JSON.parse(x.spec); abrir(s, x.id); zeraConversa(x); $('modelos').close(); } catch (e) { a.textContent = 'Não consegui abrir este modelo'; } };
-        t.onclick = () => { if (t.dataset.ok) this.tira(x.id).catch(() => {}); else { t.dataset.ok = 1; t.textContent = 'Apagar mesmo?'; t.classList.add('erro'); } };
-        li.append(a, t); return li;
-      }));
+    lista() { return [...this.l.values()].sort((a, b) => (b.quando || 0) - (a.quando || 0)); },
+    mostra() { bib.desenha(); bib.cabecalho(); }
+  };
+  // foto pequena do modelo em corte, sempre em papel claro
+  const miniatura = () => {
+    const g = { ...v.c }, s = sel; sel = null; realce(); m.pose({ e: 0, c: m.temCorte ? 1 : 0 });
+    v.palette({ uPaper: '#fbfbf9', uInk: '#2a2b2c', uLit: '#ffffff', uShade: '#c9c9c2', uAccent: '#dc2f36' });
+    const pts = m.cantos(0), W = 360, H = 240, k = document.createElement('canvas'), x = k.getContext('2d'); k.width = W; k.height = H; x.fillStyle = '#fbfbf9'; x.fillRect(0, 0, W, H);
+    if (pts.length) {
+      Object.assign(v.c, caber(pts, m.vista.yaw, m.vista.pitch, .92)); v.draw();
+      const q = pts.map(p => v.project(p)), xs = q.map(p => p[0]), ys = q.map(p => p[1]), f = v.canvas.width / palco.clientWidth;
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), w = Math.max(x1 - x0, (y1 - y0) * W / H) * 1.1, h = w * H / W;
+      x.imageSmoothingQuality = 'high'; x.drawImage(v.canvas, ((x0 + x1 - w) / 2) * f, ((y0 + y1 - h) / 2) * f, w * f, h * f, 0, 0, W, H);
     }
+    sel = s; Object.assign(v.c, g); pintar(); m.pose(at); realce(); v.dirty = true;
+    return k.toDataURL('image/jpeg', .8);
+  };
+  const abrirMeu = x => {
+    abrir(JSON.parse(x.spec), x.id); zeraConversa(x);
+    if (!x.mini) { try { caixa.poe({ ...x, mini: miniatura(), sub: String(m.cabeca.sub || '').slice(0, 80) }).catch(() => {}); } catch (e) { console.warn('miniatura', e); } }
   };
   const salvar = async () => {
     if (!m || m.fixo) return;
-    idAtual ||= 'm' + Date.now().toString(36);
-    try { await caixa.poe({ id: idAtual, nome: String(m.cabeca.nome || 'Modelo').slice(0, 80), quando: Date.now(), spec: JSON.stringify(m.spec), dossie: (agente?.dossie || '').slice(0, 14000), conversa: JSON.stringify((agente?.conversa || []).slice(-20)) }); }
+    idAtual ||= 'm' + Date.now().toString(36); publico = null; bib.mudou(null);      // mudar um modelo da biblioteca cria uma cópia particular
+    let mini = ''; try { mini = miniatura(); } catch (e) { console.warn('miniatura', e); }
+    try { await caixa.poe({ id: idAtual, nome: String(m.cabeca.nome || 'Modelo').slice(0, 80), quando: Date.now(), mini, sub: String(m.cabeca.sub || '').slice(0, 80), cat: String(m.cabeca.categoria || ''), spec: JSON.stringify(m.spec), dossie: (agente?.dossie || '').slice(0, 14000), conversa: JSON.stringify((agente?.conversa || []).slice(-20)) }); }
     catch (e) { console.warn('salvar', e); passo('Não consegui guardar o modelo').erro('Não consegui guardar o modelo'); }
   };
-  $('mEx').replaceChildren(...EX.map(([id, nome, s]) => { const li = el('li'), b = el('button', '', nome); b.type = 'button'; b.onclick = () => { if (construindo) return; abrir(s); zeraConversa(); $('modelos').close(); }; li.append(b); return li; }));
-  $('abrirModelos').addEventListener('click', () => $('modelos').showModal());
-  $('mFechar').addEventListener('click', () => $('modelos').close());
-
   // ---------- conversa
   const falas = $('falas'), boas = $('boasvindas');
   const poe = n => { const perto = falas.scrollHeight - falas.scrollTop - falas.clientHeight < 120; falas.append(n); if (perto) falas.scrollTop = 1e9; return n; };
@@ -149,13 +170,14 @@
     oferecer: (r, fn) => oferecer(r, () => trabalhar(fn)),
     estado: () => ({ corte: Math.round(alvo.c * 100), separar: Math.round(alvo.e * 100), peca: sel, funcionar: anda }),
     fala(t, nova) { if (nova || !fala) fala = poe(el('div', 'ia')); if (t) { fala.textContent = t; fala.classList.remove('espera'); } desce(); },
-    guardados: () => [...caixa.l.values()].map(x => String(x.nome || '').slice(0, 80)).filter(Boolean),
-    abrir(nome) {            // abre um modelo guardado sem perder a conversa atual
-      const x = [...caixa.l.values()].filter(x => x.nome === nome).sort((a, b) => (b.quando || 0) - (a.quando || 0))[0]; if (!x) return passo('Procurando').erro('Não achei esse modelo guardado');
+    guardados: () => [...new Set([...caixa.lista(), ...bib.todos()].map(x => String(x.nome || '').slice(0, 80)))].filter(Boolean),
+    async abrir(nome) {      // abre um modelo pronto sem perder a conversa atual
+      const x = caixa.lista().find(x => x.nome === nome), y = !x && bib.todos().find(x => x.nome === nome); if (!x && !y) return passo('Procurando').erro('Não achei esse modelo guardado');
+      if (y) { if (!await bib.abre(y.id, true)) passo('Abrindo').erro('Não consegui abrir esse modelo'); return; }
       try { abrir(JSON.parse(x.spec), x.id); agente.dossie = x.dossie || ''; } catch (e) { passo('Abrindo').erro('Não consegui abrir esse modelo'); }
     },
     fontes: l => l.length && poe(ligacoes(l)),
-    novo() { m = new Modelo(v); idAtual = null; sel = null; sobre = null; anda = false; tempo = 0; historico.length = 0; $('ficha').hidden = true; Object.assign(at, { e: 0, c: 0 }); Object.assign(alvo, at); angulo(m.vista.yaw, m.vista.pitch); return m; },
+    novo() { m = new Modelo(v); idAtual = null; publico = null; sobreQue(null); bib.mudou(null); sel = null; sobre = null; anda = false; tempo = 0; historico.length = 0; $('ficha').hidden = true; Object.assign(at, { e: 0, c: 0 }); Object.assign(alvo, at); angulo(m.vista.yaw, m.vista.pitch); return m; },
     mudou() { if (sel && !parte(sel)) escolher(null); m.pose(at); listar(); enquadrar(); realce(); sincroniza(); },
     pronto(manter) { if (!manter) inicio(); else { m.pose(at); listar(); enquadrar(); realce(); sincroniza(); } },
     guardar(s) { historico.push(s); if (historico.length > 20) historico.shift(); sincroniza(); },
@@ -190,6 +212,8 @@
   };
   let agente = null;
   const oferecer = (rotulo, fn) => { const b = poe(el('button', 'acao', rotulo)); b.type = 'button'; b.onclick = () => { if (construindo) return; b.remove(); fn(); }; desce(); };
+  // assunto: a peça de que a próxima mensagem trata. Só vale enquanto a etiqueta está no formulário.
+  const sobreQue = p => { assunto = p ? { id: p.id, nome: p.nome } : null; $('assunto').hidden = !p; $('assuntoTxt').textContent = p ? 'Sobre ' + p.nome : ''; };
   const enviar = texto => {
     texto = texto.trim(); if (!texto || !agente || construindo) return;
     boas.hidden = true; poe(el('div', 'eu', texto)); fala = poe(el('div', 'ia espera', 'Pensando…')); falas.scrollTop = 1e9;
@@ -204,15 +228,16 @@
       if (fala && fala.classList.contains('espera')) fala.remove();
       poe(el('div', c === 'cancelled' ? 'passo' : 'ia erro', ERROS[c] || 'A IA não conseguiu terminar esta etapa.'));
       const d = agente.falha; if (c !== 'cancelled') { if (d) poe(el('div', 'passo', `Detalhe: ${d.etapa}, ${d.codigo}, ${d.s} s`)); if (texto && !(m.partes.length && agente.faltam().length)) oferecer('Tentar de novo', () => enviar(texto)); }
-      if (m && !m.fixo && !m.partes.length) abrir(EX[0][2]);
+      if (m && !m.fixo && !m.partes.length) abrir(EX[1].spec, null, EX[1].id);
     }
     if (fala && fala.classList.contains('espera')) fala.remove();
     fala = null; construindo = false; $('enviar').textContent = 'Enviar';
   };
-  $('form').addEventListener('submit', e => { e.preventDefault(); if (construindo) { agente.parar(); return; } const t = $('msg').value; if (!t.trim() || !agente) return; $('msg').value = ''; enviar(t); });
-  $('msg').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!construindo) $('form').requestSubmit(); } });
-  $('sugestoes').replaceChildren(...['Telescópio Hubble', 'Coração humano', 'Câmera fotográfica de filme', 'Relógio de pêndulo'].map(t => { const b = el('button', '', t); b.type = 'button'; b.onclick = () => enviar(t); return b; }));
-  $('perguntar').addEventListener('click', () => { const p = parte(sel); if (!p) return; aba('conversa'); $('msg').value = `Sobre ${p.nome}: `; $('msg').focus(); });
+  $('form').addEventListener('submit', e => { e.preventDefault(); if (construindo) { agente.parar(); return; } const t = $('msg').value.trim(); if (!t || !agente) return; const s = assunto; $('msg').value = ''; sobreQue(null); enviar(s ? `Sobre a peça ${s.nome}: ${t}` : t); });
+  $('tiraAssunto').addEventListener('click', () => { sobreQue(null); $('msg').focus(); });
+  $('msg').addEventListener('keydown', e => { if (e.key === 'Backspace' && assunto && !$('msg').value) sobreQue(null); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!construindo) $('form').requestSubmit(); } });
+  $('sugestoes').replaceChildren(...['Máquina de café espresso', 'Coração humano', 'Câmera fotográfica de filme', 'Relógio de pêndulo'].map(t => { const b = el('button', '', t); b.type = 'button'; b.onclick = () => enviar(t); return b; }));
+  $('perguntar').addEventListener('click', () => { const p = parte(sel); if (!p) return; aba('conversa'); sobreQue(p); $('msg').focus(); });
 
   const aba = k => { for (const [b, p] of [['abaConversa', 'conversa'], ['abaPecas', 'pecas']]) { $(b).setAttribute('aria-selected', p === k); $(p).hidden = p !== k; } };
   $('abaConversa').addEventListener('click', () => aba('conversa')); $('abaPecas').addEventListener('click', () => aba('pecas'));
@@ -225,7 +250,7 @@
   (async () => {
     caixa.liga().catch(e => console.warn('guardados', e));
     const sample = await window.claude?.use?.('sample'); if (!sample) return semIA();
-    agente = new Agente(sample, await sample.limits().catch(() => ({})), tela);
+    const lim = await sample.limits().catch(() => ({})); agente = new Agente(sample, lim, tela); agente.dossie = dossieEspera;
   })().catch(semIA);
 
   // ---------- quadro a quadro
@@ -256,7 +281,7 @@
     if (v.dirty || forca) { v.dirty = false; v.draw(); rotulo(!move && !mexe && !anda); if (move || mexe) assenta = true; }
     else if (assenta) { assenta = false; if (sel) rotulo(true); }
   };
-  abrir(EX[0][2]);
+  abrir(EX[1].spec, null, EX[1].id); bib.chegou();
   const laco = t => { if (!vivo) return; quadro(t); requestAnimationFrame(laco); }; requestAnimationFrame(laco);
-  window.lcTeste = { parar() { vivo = false; }, quadro() { Object.assign(at, alvo); m.pose(at); v.jump(); quadro(performance.now(), true); }, abrir, EX, escolher, tela, alvo, get m() { return m; } };
+  window.lcTeste = { parar() { vivo = false; }, quadro() { Object.assign(at, alvo); m.pose(at); v.jump(); quadro(performance.now(), true); }, abrir, EX, escolher, tela, alvo, miniatura, bib, caixa, get m() { return m; } };
 }
