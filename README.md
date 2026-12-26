@@ -6,12 +6,13 @@ Abra `index.html` com dois cliques para explorar os modelos prontos. A conversa 
 
 - `index.html`, `app.css`, `js/app.js`: tela, conversa, controles, miniaturas e modelos guardados
 - `js/agente.js`: o agente (instruções, reconhecimento por foto, pesquisa, modelagem, conferência, alterações). Para usar outra IA, troque a função `pedir`
+- Eletrônica (em `js/agente.js` e `js/app.js`): a foto de uma placa ganha marcas nos componentes; os sintomas viram uma lista de causas prováveis com testes seguros; o botão Eletrônica abre o circuito do objeto como um modelo à parte. Sem dados da placa exata, o circuito é marcado como montagem típica. O aviso de segurança é fixo, não depende da IA
 - `js/formas.js`: as formas que a IA pode usar, descritas em dados, nunca em código
 - `js/modelo.js`: monta o modelo, com corte, movimento e vista separada (afasta as peças até nenhuma encostar em outra)
 - `js/aula.js`, `js/aulas.js`: modo aula (passeio narrado e quiz) e as aulas dos modelos prontos. A voz é a do Claude, onde o claude.ai a oferece, ou a do navegador; sem nenhuma, a aula segue em texto
 - `js/viewer.js`: motor de desenho e câmera
 - `js/biblioteca.js`: biblioteca pública (busca, categorias, publicar) e o link de cada modelo, `#m-<id>`. Cartões em `biblioteca/<id>` e desenhos em `modelos/<id>` no banco do artifact; só editores escrevem
-- `js/exemplos.js`, `js/acervo.js`: motor de quatro tempos, olho humano, telescópio Hubble e garrafa térmica; miniaturas em `img/`
+- `js/exemplos.js`, `js/acervo.js`, `js/placa.js`: motor de quatro tempos, olho humano, telescópio Hubble, garrafa térmica e placa-mãe; miniaturas em `img/`
 - `sputnik.html`, `sputnik.css`, `js/sputnik.js`, `js/sputnik-app.js`: o Sputnik 1 feito à mão
 - `vendor/three.min.js`: three.js r160 (licença MIT)
 

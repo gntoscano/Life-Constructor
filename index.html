@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Life Constructor</title>
-<meta name="claude:search" content="Agente de IA em português que constrói objetos em 3D a partir de um pedido por texto. A pessoa digita um objeto ou envia uma foto dele, a IA reconhece, pesquisa na web, modela peça por peça como ilustração técnica de traço fino e conversa sobre ele. Dá para girar, cortar, separar as peças, ver funcionando, clicar em cada componente e pedir mudanças. Tem biblioteca de modelos prontos com busca, categorias e link para cada um: motor, olho humano, Sputnik, Hubble, garrafa térmica. Modo aula: passeio narrado pelas peças, com quiz. Também: visualizador 3D, vista explodida, cutaway, texto para 3D, foto para 3D.">
+<meta name="claude:search" content="Agente de IA em português que constrói objetos em 3D a partir de um pedido por texto. A pessoa digita um objeto ou envia uma foto dele, a IA reconhece, pesquisa na web, modela peça por peça como ilustração técnica de traço fino e conversa sobre ele. Dá para girar, cortar, separar as peças, ver funcionando, clicar em cada componente e pedir mudanças. Tem biblioteca de modelos prontos com busca, categorias e link para cada um: motor, olho humano, Sputnik, Hubble, garrafa térmica. Eletrônica: analisa a foto de uma placa (placa-mãe, fonte, controle), marca os componentes, procura a causa provável de um defeito e modela circuitos em 3D. Modo aula: passeio narrado pelas peças, com quiz. Também: visualizador 3D, vista explodida, cutaway, texto para 3D, foto para 3D.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="artifact-thumbnail" href="thumb.png">
 <link rel="stylesheet" href="app.css">
@@ -24,6 +24,8 @@
     <button id="fechar" type="button" aria-label="Fechar a ficha">×</button>
     <h2 id="fNome"></h2><p id="fDado"></p><p id="fTxt"></p>
     <p id="fAprox">Forma ou posição aproximada.</p>
+    <p id="fFalha" hidden><strong>Defeitos:</strong> <span></span></p>
+    <div id="fLiga" hidden><span>Ligado a</span><div></div></div>
     <button id="perguntar" type="button">Perguntar sobre esta peça</button>
   </section>
   <p id="chegando" role="status" hidden></p>
@@ -35,6 +37,7 @@
   <button id="funcionar" type="button" aria-pressed="false">Funcionar</button>
   <button id="inicio" type="button">Início</button>
   <button id="aulaAbre" type="button">Aula</button>
+  <button id="eletronica" type="button">Eletrônica</button>
 </div>
 <aside>
   <div role="tablist" id="abas">
@@ -45,7 +48,7 @@
     <div id="falas" aria-live="polite">
       <div id="boasvindas">
         <h2>O que vamos construir?</h2>
-        <p>Digite um objeto ou envie uma foto dele. Eu pesquiso, modelo em 3D e explico cada peça. Depois é só pedir mudanças ou tirar dúvidas.</p>
+        <p>Digite um objeto ou envie uma foto dele. Eu pesquiso, modelo em 3D e explico cada peça. Com a foto de uma placa eletrônica, marco os componentes e ajudo a achar o defeito.</p>
         <button id="verFoto" type="button" hidden>Tirar ou enviar uma foto</button>
         <div id="sugestoes"></div>
         <button id="verBiblioteca" type="button">Ver modelos prontos na biblioteca</button>
@@ -78,6 +81,7 @@
     <div id="aPe"><button id="aVoltar" type="button">Voltar</button><button id="aPausa" type="button">Pausar</button><button id="aAvancar" type="button">Próxima</button></div>
   </section>
 </aside>
+<dialog id="ampliada" aria-label="Foto da placa ampliada"><button id="ampFechar" type="button" aria-label="Fechar">×</button><div id="ampCorpo"></div></dialog>
 <dialog id="modelos" aria-labelledby="tBib">
   <button id="mFechar" type="button" aria-label="Fechar">×</button>
   <div role="tablist" id="mAbas">
@@ -117,6 +121,7 @@
 <script src="js/modelo.js"></script>
 <script src="js/exemplos.js"></script>
 <script src="js/acervo.js"></script>
+<script src="js/placa.js"></script>
 <script src="js/sputnik.js"></script>
 <script src="js/aulas.js"></script>
 <script src="js/aula.js"></script>

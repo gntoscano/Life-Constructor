@@ -31,7 +31,7 @@
     peca(o) {
       const id = slug(o.id || o.nome); if (!id) return false;
       const { t, ...dados } = o; dados.id = id;
-      const ficha = { id, nome: txt(o.nome, 60) || id, dado: txt(o.dado, 80), txt: txt(o.txt, 600), aprox: !!o.aprox, casca: !!o.casca };
+      const ficha = { id, nome: txt(o.nome, 60) || id, dado: txt(o.dado, 80), txt: txt(o.txt, 600), aprox: !!o.aprox, casca: !!o.casca, falha: txt(o.falha, 400), liga: (Array.isArray(o.liga) ? o.liga : []).slice(0, 6).map(slug).filter(x => x && x !== id) };
       const r = V(o.rot).multiplyScalar(D), M = new T.Matrix4().compose(V(o.pos), new T.Quaternion().setFromEuler(new T.Euler(r.x, r.y, r.z)), new T.Vector3(1, 1, 1));
       const geos = [];
       for (const f of (Array.isArray(o.formas) ? o.formas : []).slice(0, 60)) {

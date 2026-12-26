@@ -4,6 +4,23 @@ window.AULAS = (() => {
   const q = (pergunta, opcoes, porque) => ({ tipo: 'opcoes', pergunta, opcoes, certa: 0, porque });      // a certa vem primeiro; a tela embaralha
   const t = (pergunta, peca, porque) => ({ tipo: 'tocar', pergunta, peca, porque });
   return {
+    placa: { idioma: 'pt-BR', passos: [
+      p(null, 'A placa que liga tudo', 'Esta é uma placa-mãe típica de computador de mesa. A sua pode ter outra disposição, mas as partes são as mesmas. Vamos seguir a energia, depois os dados, e ver onde os defeitos aparecem.', 0, 0),
+      p('forca-placa', 'A energia entra aqui', 'O cabo largo da fonte, com vinte e quatro pinos, alimenta a placa inteira. Se ele não estiver bem encaixado, o computador nem dá sinal.', 0, 0),
+      p('regulador', 'A tensão baixa', 'A fonte manda doze volts, e o processador usa cerca de um. Quem faz essa conversão são os transistores debaixo destes dissipadores. Eles esquentam bastante.', 0, 0),
+      p('capacitores', 'O defeito que se vê', 'Os capacitores mantêm a tensão firme. Olhe o topo deles: tem que ser plano. Se estiver estufado ou com vazamento, você achou um forte suspeito.', 0, 40),
+      p('processador', 'Onde a conta é feita', 'O processador executa os programas. Ele raramente queima. Quando o computador desliga sozinho, desconfie primeiro do calor: poeira ou cooler parado.', 0, 60),
+      p('memoria', 'O teste mais fácil', 'A memória guarda o que está em uso agora. Tela preta e bipes costumam vir de um pente mal encaixado. Com tudo desligado, retire, recoloque e teste um pente de cada vez.', 0, 60),
+      p('chipset', 'O distribuidor', 'Debaixo deste dissipador está o chipset. Ele leva os dados entre o processador, os discos e as portas. Se várias portas somem juntas, ele é um suspeito.', 0, 0),
+      p('bateria', 'A pilha do relógio', 'Esta pilha mantém a hora e as configurações quando falta energia. Se a hora se perde toda vez que você tira da tomada, ela provavelmente acabou.', 0, 0),
+      p('painel', 'Antes de culpar a placa', 'O botão de ligar chega por estes pinos. Um fio solto aqui parece uma placa morta. Por isso, confira primeiro os cabos e encaixes, e só depois suspeite dos componentes.', 0, 0)
+    ], perguntas: [
+      t('Toque no conector que alimenta a placa inteira.', 'forca-placa', 'O conector de vinte e quatro pinos traz a energia da fonte.'),
+      q('O computador perde a hora sempre que sai da tomada. Qual é o suspeito?', ['A bateria CR2032', 'O processador', 'O encaixe da placa de vídeo'], 'A bateria mantém o relógio quando não há energia.'),
+      t('Toque nas peças que estufam no topo quando estragam.', 'capacitores', 'Topo estufado ou vazamento é o sinal visível de um capacitor ruim.'),
+      q('Tela preta e bipes ao ligar. O que testar primeiro?', ['Recolocar a memória, um pente por vez', 'Trocar o processador', 'Trocar o chipset'], 'É o teste mais simples, não custa nada e resolve muitos casos.'),
+      q('Para que serve o regulador de tensão?', ['Baixar os 12 V da fonte para o processador', 'Guardar os arquivos', 'Ligar os cabos dos discos'], 'O processador trabalha com cerca de 1 V.')
+    ] },
     hubble: { idioma: 'pt-BR', passos: [
       p(null, 'Um telescópio em órbita', 'Este é o Hubble. Ele tem treze metros, o tamanho de um ônibus grande, e dá uma volta na Terra a cada noventa e cinco minutos. Lá em cima não há ar para embaçar as imagens.', 0, 0),
       p('tubo-frontal', 'A entrada da luz', 'A luz das estrelas entra por este tubo. Ele funciona como a mão que você põe sobre os olhos num dia claro: barra a luz lateral do Sol, da Terra e da Lua.', 0, 0),

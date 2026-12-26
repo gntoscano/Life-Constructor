@@ -14,7 +14,7 @@
   new MutationObserver(pintar).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
   // ---------- estado
-  let m = null, idAtual = null, publico = null, assunto = null, sel = null, sobre = null, anda = false, tempo = 0, construindo = false;
+  let m = null, idAtual = null, publico = null, pai = null, assunto = null, sel = null, sobre = null, anda = false, tempo = 0, construindo = false;
   const alvo = { e: 0, c: 0 }, at = { e: 0, c: 0 }, historico = [];
 
   // ---------- câmera
@@ -40,22 +40,26 @@
 
   // ---------- peças
   const parte = id => m && m.partes.find(p => p.id === id);
-  const realce = () => v.highlight(x => x.userData.part === sel ? 1 : !sel && x.userData.part === sobre ? .45 : 0, sel ? 1 : 0);
+  let ligadas = new Set();
+  const realce = () => v.highlight(x => x.userData.part === sel ? 1 : sel && ligadas.has(x.userData.part) ? .4 : !sel && x.userData.part === sobre ? .45 : 0, sel ? 1 : 0);
   // no celular a ficha ocupa o painel de baixo, para não cobrir a peça
   const estreita = matchMedia('(max-width:820px)'), casaFicha = () => { (estreita.matches ? document.querySelector('aside') : palco).append($('ficha')); if (m) enquadrar(); };
   estreita.addEventListener('change', () => casaFicha());
   const escolher = (id, daIA = false) => {
     const p = id && id !== sel ? parte(id) : null; sel = p ? p.id : null;
+    // vale nos dois sentidos: a quem ela se liga e quem se liga a ela
+    ligadas = new Set(p ? m.partes.filter(q => q.id !== p.id && (p.liga?.includes(q.id) || q.liga?.includes(p.id))).map(q => q.id) : []);
     for (const b of $('lista').querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.p === sel);
     $('ficha').hidden = !p || (daIA && (estreita.matches || aula.ativa)); $('ficha').scrollTop = 0; $('tag').textContent = p ? p.nome : '';
     if (p) {
-      $('fNome').textContent = p.nome; $('fDado').textContent = p.dado; $('fTxt').textContent = p.txt; $('fAprox').hidden = !p.aprox; $('perguntar').hidden = !agente;
+      $('fNome').textContent = p.nome; $('fDado').textContent = p.dado; $('fTxt').textContent = p.txt; $('fAprox').hidden = !p.aprox; $('fFalha').hidden = !p.falha; $('fFalha').lastElementChild.textContent = p.falha || '';
+      $('fLiga').hidden = !ligadas.size; $('fLiga').lastElementChild.replaceChildren(...[...ligadas].map(i => { const b = el('button', '', parte(i).nome); b.type = 'button'; b.onclick = () => escolher(i); return b; })); $('perguntar').hidden = !agente;
       if (!p.casca && m.temCorte && alvo.c < .85 && alvo.e < .4) alvo.c = 1;
     }
     sincroniza(); enquadrar(); realce();
   };
   const listar = () => {
-    $('nome').textContent = m.cabeca.nome || ''; $('sub').textContent = m.cabeca.sub || '';
+    $('nome').textContent = m.cabeca.nome || ''; $('sub').textContent = (m.cabeca.sub || '') + (m.cabeca.tipica ? ' · montagem típica' : '');
     $('resumo').textContent = m.cabeca.resumo || ''; $('aprox').textContent = m.cabeca.aprox || '';
     $('lista').replaceChildren(...m.partes.map(p => { const li = el('li'), b = el('button'); b.type = 'button'; b.dataset.p = p.id; b.setAttribute('aria-pressed', p.id === sel); b.append(p.nome, el('span', '', p.dado)); li.append(b); return li; }));
     $('fontes').replaceChildren(...(m.cabeca.fontes?.length ? [ligacoes(m.cabeca.fontes)] : []));
@@ -88,11 +92,11 @@
     const o = new Modelo(v); o.aplicar({ t: 'modelo', ...spec.cabeca }); for (const p of spec.pecas || []) o.aplicar({ t: 'peca', ...p }); o.aula = spec.aula; return o;
   };
   const abrir = (spec, id = null, pub = null) => {
-    aula.sai(true); m = montar(spec); idAtual = id; publico = pub; sobreQue(null); anda = false; tempo = 0; sel = null; historico.length = 0;
-    Object.assign(at, { e: 0, c: m.temCorte ? 1 : 0 }); Object.assign(alvo, at); m.pose(at); listar(); inicio(); v.jump(); bib.mudou(pub);
+    aula.sai(true); m = montar(spec); idAtual = id; publico = pub; pai = id && caixa.l.get(id)?.pai || null; sobreQue(null); anda = false; tempo = 0; sel = null; historico.length = 0;
+    Object.assign(at, { e: 0, c: m.temCorte ? 1 : 0 }); Object.assign(alvo, at); m.pose(at); listar(); inicio(); v.jump(); bib.mudou(pub); botaoEletronica();
   };
   // modelos que vêm com o app; as peças entram na busca da biblioteca
-  const EX = [['hubble', 'espaco', EXEMPLOS.hubble], ['motor', 'maquinas', EXEMPLOS.motor], ['olho', 'corpo', EXEMPLOS.olho], ['garrafa', 'casa', EXEMPLOS.garrafa],
+  const EX = [['placa', 'eletronica', EXEMPLOS.placa], ['hubble', 'espaco', EXEMPLOS.hubble], ['motor', 'maquinas', EXEMPLOS.motor], ['olho', 'corpo', EXEMPLOS.olho], ['garrafa', 'casa', EXEMPLOS.garrafa],
     ['sputnik', 'espaco', { fixo: 'sputnik', cabeca: { nome: 'Sputnik 1', sub: '4 de outubro de 1957' }, pecas: [{ nome: 'satélite antena bateria transmissor' }] }]]
     .map(([id, cat, spec]) => ({ id, cat, spec, nome: spec.cabeca.nome, sub: spec.cabeca.sub, mini: `img/${id}.jpg`, busca: spec.pecas.map(p => p.nome).join(' ') }));
 
@@ -145,7 +149,7 @@
     },
     async tira(id) { this.l.delete(id); this.mostra(); if (this.col) await this.col.doc(id).delete(); else localStorage.setItem('lc-modelos', JSON.stringify([...this.l.values()])); },
     lista() { return [...this.l.values()].sort((a, b) => (b.quando || 0) - (a.quando || 0)); },
-    mostra() { bib.desenha(); bib.cabecalho(); }
+    mostra() { bib.desenha(); bib.cabecalho(); botaoEletronica(); }
   };
   // foto pequena do modelo em corte, sempre em papel claro
   const miniatura = () => {
@@ -169,7 +173,7 @@
     if (!m || m.fixo) return;
     idAtual ||= 'm' + Date.now().toString(36); publico = null; bib.mudou(null);      // mudar um modelo da biblioteca cria uma cópia particular
     let mini = ''; try { mini = miniatura(); } catch (e) { console.warn('miniatura', e); }
-    try { await caixa.poe({ id: idAtual, nome: String(m.cabeca.nome || 'Modelo').slice(0, 80), quando: Date.now(), mini, sub: String(m.cabeca.sub || '').slice(0, 80), cat: String(m.cabeca.categoria || ''), spec: JSON.stringify(m.spec), dossie: (agente?.dossie || '').slice(0, 14000), conversa: JSON.stringify((agente?.conversa || []).slice(-20)) }); }
+    try { await caixa.poe({ id: idAtual, nome: String(m.cabeca.nome || 'Modelo').slice(0, 80), quando: Date.now(), mini, sub: String(m.cabeca.sub || '').slice(0, 80), cat: String(m.cabeca.categoria || ''), spec: JSON.stringify(m.spec), ...(pai ? { pai } : {}), dossie: (agente?.dossie || '').slice(0, 14000), conversa: JSON.stringify((agente?.conversa || []).slice(-20)) }); }
     catch (e) { console.warn('salvar', e); passo('Não consegui guardar o modelo').erro('Não consegui guardar o modelo'); }
   };
   // ---------- conversa
@@ -184,8 +188,8 @@
   };
   const vivos = new Set(); let fala = null, depois = null;
   const zeraConversa = x => {
-    falas.replaceChildren(boas); if (!agente) return;
-    agente.conversa = []; agente.fotos = []; agente.dossie = x?.dossie || ''; try { agente.conversa = JSON.parse(x?.conversa || '[]'); } catch (e) { /* conversa antiga ilegível */ }
+    falas.replaceChildren(boas); marcas = null; if (!agente) return;
+    agente.conversa = []; agente.fotos = []; agente.placaLida = ''; agente.dossie = x?.dossie || ''; try { agente.conversa = JSON.parse(x?.conversa || '[]'); } catch (e) { /* conversa antiga ilegível */ }
     for (const c of agente.conversa) if (!/^\(/.test(c.content)) falas.append(el('div', c.role === 'user' ? 'eu' : 'ia', c.content));
     boas.hidden = agente.conversa.length > 0; falas.scrollTop = 1e9;
   };
@@ -212,7 +216,51 @@
     })().finally(() => { retorno = null; });
     await retorno; if (sinal.aborted) throw { code: 'cancelled' }; return true;
   };
+  // ---------- eletrônica: um modelo à parte, ligado ao objeto de onde veio. ref: id do modelo, ou "pub:id" se for da biblioteca
+  const ref = () => idAtual || (publico ? 'pub:' + publico : null);
+  const doDono = r => !r ? null : r.startsWith('pub:') ? bib.todos().find(x => x.id === r.slice(4)) : caixa.l.get(r);
+  const filho = () => { const r = ref(); return r ? caixa.lista().find(x => x.pai === r) : null; };
+  const botaoEletronica = () => {
+    const b = $('eletronica'); if (!m) return; const volta = pai && doDono(pai), c = m.cabeca.categoria || EX.find(x => x.id === publico)?.cat;
+    b.textContent = volta ? 'Ver objeto' : 'Eletrônica'; b.hidden = !volta && !filho() && (!agente || ['corpo', 'natureza', 'eletronica'].includes(c) || publico === 'garrafa');
+  };
+  $('eletronica').addEventListener('click', async () => {
+    if (construindo) return; const d = pai && doDono(pai), f = !d && filho(), dossie = agente?.dossie;
+    if (d?.spec && !pai.startsWith('pub:')) { abrir(JSON.parse(d.spec), d.id); if (agente) agente.dossie = d.dossie || ''; }
+    else if (d) await bib.abre(d.id, true);
+    else if (f) { abrir(JSON.parse(f.spec), f.id); if (agente) agente.dossie = f.dossie || dossie || ''; }
+    else enviar(`Mostre a parte eletrônica: ${m.cabeca.nome}`);
+  });
+  // ---------- foto de placa com marcas, e a lista de causas prováveis
+  let marcas = null;
+  const fotoMarcada = (img, r, grande) => {
+    const d = el('div', 'fotoMarcada'), q = d.appendChild(el('div', 'quadro')), im = q.appendChild(el('img')), leg = el('p', 'legenda'), pinos = []; im.src = img; im.alt = `Foto enviada, com ${r.pontos.length} componentes marcados`; leg.setAttribute('role', 'status');
+    const caixa1 = q.appendChild(el('span', 'area')); caixa1.hidden = true;
+    const mostra = n => { const x = r.pontos[n]; if (!x) return; const [a, b, c, e] = x.area; Object.assign(caixa1.style, { left: a + '%', top: b + '%', width: c - a + '%', height: e - b + '%' }); caixa1.hidden = false; pinos.forEach((p, i) => p.setAttribute('aria-pressed', i === n)); leg.replaceChildren(el('strong', '', `${n + 1}. ${x.nome}. `), x.txt + (x.nota ? ` ${x.suspeito ? 'Suspeito' : 'Não dá para ter certeza'}: ${x.nota}` : '')); };
+    r.pontos.forEach((x, i) => { const p = el('button', 'pino' + (x.suspeito ? ' suspeito' : ''), i + 1), [a, b, c, e] = x.area; p.type = 'button'; p.setAttribute('aria-label', `${i + 1}: ${x.nome}${x.suspeito ? ', suspeito' : ''}`); p.setAttribute('aria-pressed', false); p.style.left = (a + c) / 2 + '%'; p.style.top = (b + e) / 2 + '%'; p.onclick = () => mostra(i); q.append(p); pinos.push(p); });
+    leg.textContent = r.pontos.length ? 'Toque em um número para ver o que é.' : ''; d.append(leg);
+    if (!grande) { const b = el('button', 'ampliar', 'Ampliar'); b.type = 'button'; b.onclick = () => { const g = fotoMarcada(img, r, true); $('ampCorpo').replaceChildren(g.d); $('ampliada').showModal(); }; d.append(b); }
+    return { d, mostra };
+  };
+  $('ampFechar').addEventListener('click', () => $('ampliada').close());
   const tela = {
+    ref,
+    async placa(r, f) {
+      const i = await createImageBitmap(f.grande || f.blob), url = reduz(i, 1600).toDataURL('image/jpeg', .86); i.close();
+      const c = poe(el('div', 'laudo')), x = marcas = fotoMarcada(url, r), ruim = r.pontos.findIndex(p => p.suspeito); c.append(el('h3', '', r.nome), el('p', 'certeza', { lido: 'Modelo lido na placa', provavel: 'Modelo provável, não confirmado', tipo: 'Só dá para saber o tipo de placa' }[r.certeza] || 'Identificação incerta'), el('p', '', r.leitura), x.d);
+      if (ruim >= 0) x.mostra(ruim); c.scrollIntoView({ block: 'start' });
+    },
+    sintomas(l, fn) {
+      if (!l.length) return; const d = poe(el('div', 'chips')); for (const s of l) { const b = el('button', '', s); b.type = 'button'; b.onclick = () => { if (construindo) return; d.remove(); poe(el('div', 'eu', s)); trabalhar(() => fn(s)); }; d.append(b); } desce();
+    },
+    defeito(r) {
+      const c = poe(el('div', 'laudo')), l = el('ol'), foto = marcas; c.append(el('h3', '', 'O que pode ser'), el('p', '', r.resumo), el('p', 'seguro', 'Antes de mexer: tire da tomada e, se houver, a bateria. Fonte, micro-ondas e TV guardam carga perigosa mesmo desligados. Não abra.'), l);
+      for (const x of r.causas) {
+        const li = el('li'), n = foto ? x.marcas.filter(k => foto.d.querySelectorAll('.pino')[k - 1]) : []; li.append(el('strong', '', x.nome), el('span', 'chance ' + x.chance, { alta: 'mais provável', media: 'possível', baixa: 'menos provável' }[x.chance]), el('p', '', x.porque), el('p', '', 'Como conferir: ' + x.teste));
+        for (const k of n) { const b = el('button', '', `Ver ${k} na foto`); b.type = 'button'; b.onclick = () => { foto.mostra(k - 1); foto.d.scrollIntoView({ block: 'center', behavior: calmo ? 'auto' : 'smooth' }); }; li.append(b); } l.append(li);
+      }
+      if (r.parar) c.append(el('p', '', r.parar)); if (r.pergunta) c.append(el('p', 'pergunta', r.pergunta)); c.scrollIntoView({ block: 'start' });
+    },
     volta: voltar, sinais: () => ({ telaAcesa: vigilia }),
     rascunho() { const r = agente.rascunho(); if (r && agente.obra?.ras === r && agente.obra.m === m && idAtual) r.id = idAtual; caixa.rascunho(r); },
     passo, modelo: () => m, salvar, registro: d => caixa.registro(d),
@@ -234,7 +282,7 @@
     },
     fontes: l => l.length && poe(ligacoes(l)),
     aula: pedido => { depois = () => aula.abrir(pedido); },
-    novo(id = null) { aula.sai(true); m = new Modelo(v); idAtual = id; publico = null; sobreQue(null); bib.mudou(null); sel = null; sobre = null; anda = false; tempo = 0; historico.length = 0; $('ficha').hidden = true; Object.assign(at, { e: 0, c: 0 }); Object.assign(alvo, at); angulo(m.vista.yaw, m.vista.pitch); return m; },
+    novo(id = null, dono = null) { aula.sai(true); m = new Modelo(v); idAtual = id; pai = dono; botaoEletronica(); publico = null; sobreQue(null); bib.mudou(null); sel = null; sobre = null; anda = false; tempo = 0; historico.length = 0; $('ficha').hidden = true; Object.assign(at, { e: 0, c: 0 }); Object.assign(alvo, at); angulo(m.vista.yaw, m.vista.pitch); return m; },
     mudou() { m.aula = null; if (sel && !parte(sel)) escolher(null); m.pose(at); listar(); enquadrar(); realce(); sincroniza(); },
     pronto(manter) { if (!manter) inicio(); else { m.pose(at); listar(); enquadrar(); realce(); sincroniza(); } },
     guardar(s) { historico.push(s); if (historico.length > 20) historico.shift(); sincroniza(); },
@@ -265,7 +313,7 @@
     async escrever(o, pedido, fn) { construindo = true; try { await agente.aula(o, pedido, fn); } finally { construindo = false; dormir(); } },
     vista(a) { tela.vista({ peca: null, ...a, yaw: a.yaw ?? m.vista.yaw / D, pitch: a.pitch ?? m.vista.pitch / D }); },
     fecharFicha() { if (sel) escolher(null); },
-    mudou(ativa) { for (const id of ['abas', 'conversa', 'pecas']) $(id).inert = ativa; $('aulaAbre').hidden = ativa; if (ativa) { if (sel) escolher(null); acordada(); } else dormir(); }
+    mudou(ativa) { for (const id of ['abas', 'conversa', 'pecas']) $(id).inert = ativa; $('aulaAbre').hidden = ativa; if (ativa) $('eletronica').hidden = true; else botaoEletronica(); if (ativa) { if (sel) escolher(null); acordada(); } else dormir(); }
   });
   $('aulaAbre').addEventListener('click', () => { if (!construindo) aula.abrir(); });
   $('desfazer').addEventListener('click', () => { if (construindo || !historico.length) return; tela.restaurar(historico.pop()); salvar(); });
@@ -275,6 +323,7 @@
     sampling_disabled: 'O Claude não está disponível nesta conta.', rate_limited: 'O limite de uso foi atingido agora. Espere um pouco e tente de novo.',
     session_expired: 'Sua sessão expirou. Entre de novo no Claude e tente outra vez.', refused: 'Não posso ajudar com esse pedido. Tente outro objeto.',
     image_rejected: 'O Claude não aceitou essa foto. Tente outra, em JPG ou PNG.', images_unavailable: 'O envio de fotos não está disponível nesta conta. Escreva o nome do objeto.',
+    sem_placa: 'Não consegui examinar essa foto. Tente outra, de cima, com boa luz e a placa inteira.', sem_defeito: 'Não consegui montar a lista de causas. Conte com mais detalhes o que acontece.',
     sem_modelo: 'Não consegui montar esse modelo. Tente descrever o objeto com mais detalhes.', cancelled: 'Parei.'
   };
   let agente = null;
@@ -331,7 +380,7 @@
     return trabalhar(() => direto ? agente.construir(texto) : agente.responder(texto, fs), () => enviar(texto, fs, direto));
   };
   const trabalhar = async (fn, denovo) => {
-    construindo = true; depois = null; $('aulaAbre').disabled = true; agente.falha = null; agente.capricho = $('capricho').checked; $('enviar').textContent = 'Parar'; aba('conversa'); acordada();
+    construindo = true; depois = null; $('aulaAbre').disabled = $('eletronica').disabled = true; agente.falha = null; agente.capricho = $('capricho').checked; $('enviar').textContent = 'Parar'; aba('conversa'); acordada();
     try { await fn(); }
     catch (e) {
       const c = e && e.code; if (!c) console.error(e);
@@ -340,10 +389,10 @@
       poe(el('div', c === 'cancelled' ? 'passo' : 'ia erro', ERROS[c] || 'A IA não conseguiu terminar esta etapa.'));
       const d = agente.falha; if (c !== 'cancelled') { if (d) poe(el('div', 'passo', `Detalhe: ${d.etapa}, ${d.codigo}, ${d.s} s`)); if (c !== 'image_rejected' && !(m.partes.length && agente.faltam().length)) { const r = agente.ras; if (r?.dossie) oferecer('Continuar de onde parou', () => trabalhar(() => agente.continuar(r), denovo)); else if (denovo) oferecer('Tentar de novo', denovo); } }
       if (agente.ctl?.signal.aborted) { agente.ras = null; caixa.rascunho(null); }
-      if (m && !m.fixo && !m.partes.length) abrir(EX[1].spec, null, EX[1].id);
+      if (m && !m.fixo && !m.partes.length) abrir(EX[2].spec, null, EX[2].id);
     }
     if (fala && fala.classList.contains('espera')) fala.remove();
-    fala = null; construindo = false; $('enviar').textContent = 'Enviar'; $('aulaAbre').disabled = false; dormir();
+    fala = null; construindo = false; $('enviar').textContent = 'Enviar'; $('aulaAbre').disabled = $('eletronica').disabled = false; dormir(); botaoEletronica();
     if (depois) { const f = depois; depois = null; f(); }
   };
   $('form').addEventListener('submit', e => { e.preventDefault(); if (construindo) { agente.parar(); return; } const t = $('msg').value.trim(), fs = fotos; if (!(t || fs.length) || !agente) return; const s = assunto; $('msg').value = ''; fotos = []; mostraFotos(); aviso(''); sobreQue(null); enviar(s && t ? `Sobre a peça ${s.nome}: ${t}` : t, fs); });
@@ -372,7 +421,7 @@
     const sample = await window.claude?.use?.('sample'); if (!sample) return semIA();
     const lim = await sample.limits().catch(() => ({})); agente = new Agente(sample, lim, tela); agente.dossie = dossieEspera;
     maxFotos = Math.min(4, lim.images?.maxCount || 0); $('foto').hidden = $('verFoto').hidden = !maxFotos;
-    guardados.then(ofereceContinuar).catch(e => console.warn('andamento', e));
+    botaoEletronica(); guardados.then(ofereceContinuar).catch(e => console.warn('andamento', e));
   })().catch(semIA);
 
   // ---------- quadro a quadro
@@ -403,7 +452,7 @@
     if (v.dirty || forca) { v.dirty = false; v.draw(); rotulo(!move && !mexe && !anda); if (move || mexe) assenta = true; }
     else if (assenta) { assenta = false; if (sel) rotulo(true); }
   };
-  casaFicha(); abrir(EX[1].spec, null, EX[1].id); bib.chegou();
+  casaFicha(); abrir(EX[2].spec, null, EX[2].id); bib.chegou();
   const laco = t => { if (!vivo) return; quadro(t); requestAnimationFrame(laco); }; requestAnimationFrame(laco);
   window.lcTeste = { parar() { vivo = false; }, quadro() { Object.assign(at, alvo); m.pose(at); v.jump(); quadro(performance.now(), true); }, abrir, EX, escolher, tela, alvo, miniatura, bib, caixa, aula, pegar: (x, y) => v.pick(x, y, 1), get m() { return m; } };
 }

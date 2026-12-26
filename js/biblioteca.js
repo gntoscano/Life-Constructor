@@ -3,7 +3,7 @@
 // Só quem edita o app publica; quem abre o link só lê. O link é o endereço do app + #m-<id>.
 (function () {
   const APP = 'https://claude.ai/artifact/VTNrT81dzQfdCXHkLjkvWY';
-  const CATS = { espaco: 'Espaço', corpo: 'Corpo humano', maquinas: 'Máquinas', casa: 'Casa', transporte: 'Transporte', natureza: 'Natureza', historia: 'História', outros: 'Outros' };
+  const CATS = { espaco: 'Espaço', corpo: 'Corpo humano', maquinas: 'Máquinas', eletronica: 'Eletrônica', casa: 'Casa', transporte: 'Transporte', natureza: 'Natureza', historia: 'História', outros: 'Outros' };
   const $ = id => document.getElementById(id);
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
   const botao = (txt, fn, cls = '') => { const b = el('button', cls, txt); b.type = 'button'; b.onclick = () => fn(b); return b; };
