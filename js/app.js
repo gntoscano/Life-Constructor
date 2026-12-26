@@ -94,7 +94,7 @@
     prontos: EX, meus: () => caixa.lista(), atual: () => ({ id: idAtual, pub: publico }), ocupado: () => construindo,
     abrir(spec, { pub, dossie = '', manter }) { abrir(spec, null, pub); if (!agente) dossieEspera = dossie; else if (manter) agente.dossie = dossie; else zeraConversa({ dossie }); },
     abrirMeu: x => abrirMeu(x), apagar: id => { caixa.tira(id).catch(() => {}); if (id === idAtual) { idAtual = null; bib.cabecalho(); } },
-    soltar() { publico = null; bib.mudou(null); }, criar: t => enviar(t)
+    soltar() { publico = null; bib.mudou(null); }, criar: t => enviar(t, [], true)
   });
   let dossieEspera = '';
 
@@ -265,11 +265,11 @@
   addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
   addEventListener('drop', e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); juntar(imagens(e.dataTransfer.files)); });
 
-  const enviar = (texto, fs = []) => {
+  const enviar = (texto, fs = [], direto = false) => {
     texto = texto.trim(); if (!(texto || fs.length) || !agente || construindo) return;
     boas.hidden = true; const eu = poe(el('div', 'eu', texto));
     if (fs.length) { const d = el('div', 'anexos'); d.append(...fs.map((f, i) => { const im = el('img'); im.src = f.mini; im.alt = `Foto ${i + 1} enviada`; return im; })); eu.prepend(d); } fala = poe(el('div', 'ia espera', 'Pensando…')); falas.scrollTop = 1e9;
-    return trabalhar(() => agente.responder(texto, fs), () => enviar(texto, fs));
+    return trabalhar(() => direto ? agente.construir(texto) : agente.responder(texto, fs), () => enviar(texto, fs, direto));
   };
   const trabalhar = async (fn, denovo) => {
     construindo = true; agente.falha = null; agente.capricho = $('capricho').checked; $('enviar').textContent = 'Parar'; aba('conversa');
@@ -288,7 +288,7 @@
   $('form').addEventListener('submit', e => { e.preventDefault(); if (construindo) { agente.parar(); return; } const t = $('msg').value.trim(), fs = fotos; if (!(t || fs.length) || !agente) return; const s = assunto; $('msg').value = ''; fotos = []; mostraFotos(); aviso(''); sobreQue(null); enviar(s && t ? `Sobre a peça ${s.nome}: ${t}` : t, fs); });
   $('tiraAssunto').addEventListener('click', () => { sobreQue(null); $('msg').focus(); });
   $('msg').addEventListener('keydown', e => { if (e.key === 'Backspace' && assunto && !$('msg').value) sobreQue(null); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!construindo) $('form').requestSubmit(); } });
-  $('sugestoes').replaceChildren(...['Máquina de café espresso', 'Coração humano', 'Câmera fotográfica de filme', 'Relógio de pêndulo'].map(t => { const b = el('button', '', t); b.type = 'button'; b.onclick = () => enviar(t); return b; }));
+  $('sugestoes').replaceChildren(...['Máquina de café espresso', 'Coração humano', 'Câmera fotográfica de filme', 'Relógio de pêndulo'].map(t => { const b = el('button', '', t); b.type = 'button'; b.onclick = () => enviar(t, [], true); return b; }));
   $('perguntar').addEventListener('click', () => { const p = parte(sel); if (!p) return; aba('conversa'); sobreQue(p); $('msg').focus(); });
 
   const aba = k => { for (const [b, p] of [['abaConversa', 'conversa'], ['abaPecas', 'pecas']]) { $(b).setAttribute('aria-selected', p === k); $(p).hidden = p !== k; } };
