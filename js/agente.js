@@ -8,7 +8,7 @@ Depois do texto, se for preciso agir, escreva em uma linha nova "@@" seguido de 
 Ações:
 {"acao":"criar","objeto":"nome completo do objeto","pedido":"o que a pessoa quer ver ou enfatizar"} modela um objeto novo. O aplicativo pesquisa e modela sozinho em seguida; antes, diga em uma frase o que vai fazer.
 {"acao":"editar","pedido":"instrução completa"} muda o modelo atual: acrescentar, detalhar, corrigir, tirar peças, criar movimento.
-{"acao":"vista","corte":0-100,"separar":0-100,"peca":"id ou null","yaw":graus,"pitch":graus,"funcionar":true|false} muda o que se vê; use só os campos necessários. yaw 0 é de frente, 90 é da direita; pitch 90 é de cima.
+{"acao":"vista","corte":0-100,"separar":0-100,"peca":"id ou null","yaw":graus,"pitch":graus,"funcionar":true|false,"cores":true|false} muda o que se vê; "cores" pinta o modelo ou volta ao traço; use só os campos necessários. yaw 0 é de frente, 90 é da direita; pitch 90 é de cima.
 {"acao":"relacao","de":"id","em":"id"} destaca as duas peças e mostra com uma seta o que a primeira faz na segunda. Use, no lugar de "vista", quando perguntarem como uma peça age, move ou alimenta outra e o par estiver em "Como as peças agem".
 {"acao":"abrir","nome":"nome exato"} abre na hora um modelo que já existe. Se o objeto pedido está em "Modelos prontos", use "abrir" em vez de "criar" e diga que ela pode pedir para refazer do zero. Use "criar" se ela pedir uma versão nova ou diferente.
 {"acao":"aula","pedido":""} abre o modo aula: um passeio narrado pelas peças do modelo na tela, com quiz no fim. Use quando pedirem aula, tour, apresentação do objeto inteiro ou quiz. "pedido" só se ela disser para quem é ou o que enfatizar ("para crianças de 8 anos").
@@ -50,11 +50,12 @@ CONSERTO, para qualquer objeto:
 
   const FORMATO = `FORMATO: um objeto JSON por linha (JSON Lines), sem texto fora dele, sem cercas de código. Cada linha é completa em si.
 1ª linha: {"t":"modelo","nome":"","sub":"legenda curta: data, tipo ou tamanho","categoria":"espaco|corpo|maquinas|eletronica|casa|transporte|natureza|historia|outros","unidade":"mm|cm|m","resumo":"2 frases","vista":{"yaw":35,"pitch":18},"corte":{"eixo":"z","pos":0},"aprox":"o que é aproximado ou foi simplificado"}
-Depois, uma linha por peça: {"t":"peca","id":"slug","nome":"","dado":"um número ou fato curto","txt":"1 a 3 frases sobre o que faz","casca":false,"aprox":false,"sep":[x,y,z],"mov":[...],"formas":[...]}
+Depois, uma linha por peça: {"t":"peca","id":"slug","nome":"","dado":"um número ou fato curto","txt":"1 a 3 frases sobre o que faz","casca":false,"aprox":false,"cor":"#rrggbb","sep":[x,y,z],"mov":[...],"formas":[...]}
 Última linha: {"t":"fim"}
 
 ESPAÇO: Y para cima, X para a direita, Z para quem olha. Medidas reais na unidade escolhida, a mesma em tudo. Ângulos em graus. Origem no centro do objeto.
 CORTE: um plano que some com tudo que está do lado +eixo de "pos", mas só nas peças com "casca":true. O resto fica inteiro. Marque como casca o que esconde o interior (carcaça, parede, tampa, pele, fuselagem) e deixe peças internas sem casca. O plano deve passar pelo meio do interior, e a vista deve olhar para ele (com eixo z, yaw entre -50 e 50).
+"cor": a cor do material da peça no objeto real, que a pessoa pode ligar ou não: placa eletrônica verde, cobre alaranjado, borracha cinza-escura, madeira marrom. Siga a foto, se houver. Sem cor conhecida, escolha uma plausível que diferencie a peça das vizinhas; evite preto e branco puros. Uma forma com outro material aceita "cor" própria.
 "sep": para onde a peça vai na vista separada, na unidade do modelo. Siga a ordem real de desmontagem, sem que as peças se cubram.
 FORMAS, todas centradas na origem antes de "pos":
 {"tipo":"caixa","tam":[x,y,z],"raio":0,"oco":0}
@@ -78,7 +79,7 @@ MOVIMENTO ("mov", opcional, posição de repouso em t=0; "vel" em voltas por seg
 Peças ligadas entre si repetem o mesmo movimento. Só ponha movimento onde o objeto real se move.`;
 
   const OFICIO = `OFÍCIO (o que separa um objeto convincente de um esquema):
-- É uma ilustração técnica monocromática, de traço fino: a forma e as linhas contam tudo. Não há cores nem texturas.
+- É uma ilustração técnica monocromática, de traço fino: a forma e as linhas contam tudo. A cor é um extra opcional; o desenho tem de funcionar sem ela. Não há texturas.
 - Entre 14 e 28 peças com nome, e de 70 a 200 formas ao todo, somando as pequenas. A silhueta tem de ser reconhecida na hora.
 - Modele por dentro também: é o que o corte revela. Uma casca vazia é um erro.
 - Cascas têm parede ("oco" ou perfil em anel). Peças têm espessura real, chanfros pequenos, flanges, nervuras, juntas, parafusos em círculo com "repetir", tubos com as pontas apoiadas em alguma coisa.
@@ -89,8 +90,8 @@ Peças ligadas entre si repetem o mesmo movimento. Só ponha movimento onde o ob
 - Economize caracteres: números com até 3 algarismos significativos, sem campos com valor padrão, sem espaços à toa.`;
 
   const EXEMPLO = `Trecho de exemplo (garrafa térmica, cm), só para mostrar a escrita:
-{"t":"peca","id":"parede-externa","nome":"Parede externa","dado":"aço de 0,5 mm","txt":"Protege o vácuo.","casca":true,"sep":[0,0,0],"formas":[{"tipo":"torno","perfil":[[0,-12],[3.4,-12],[3.7,-11.6],[3.7,8],[2.6,10.5],[2.6,11.5]],"oco":0.12},{"tipo":"toro","R":3.72,"r":0.05,"pos":[0,-10.8,0],"repetir":{"n":2,"passo":[0,18,0]},"tom":0.8}]}
-{"t":"peca","id":"tampa","nome":"Tampa","dado":"rosca de 2 voltas","txt":"Fecha e serve de copo.","casca":true,"sep":[0,9,0],"formas":[{"tipo":"cilindro","r":3,"h":3.4,"oco":0.25,"chanfro":0.3,"pos":[0,13.2,0]},{"tipo":"cilindro","r":0.12,"h":2.6,"pos":[3,13.2,0],"repetir":{"n":32,"eixo":"y"},"tom":0.85}]}`;
+{"t":"peca","id":"parede-externa","nome":"Parede externa","dado":"aço de 0,5 mm","txt":"Protege o vácuo.","casca":true,"cor":"#2f6f73","sep":[0,0,0],"formas":[{"tipo":"torno","perfil":[[0,-12],[3.4,-12],[3.7,-11.6],[3.7,8],[2.6,10.5],[2.6,11.5]],"oco":0.12},{"tipo":"toro","R":3.72,"r":0.05,"pos":[0,-10.8,0],"repetir":{"n":2,"passo":[0,18,0]},"tom":0.8}]}
+{"t":"peca","id":"tampa","nome":"Tampa","dado":"rosca de 2 voltas","txt":"Fecha e serve de copo.","casca":true,"cor":"#c7cacd","sep":[0,9,0],"formas":[{"tipo":"cilindro","r":3,"h":3.4,"oco":0.25,"chanfro":0.3,"pos":[0,13.2,0]},{"tipo":"cilindro","r":0.12,"h":2.6,"pos":[3,13.2,0],"repetir":{"n":32,"eixo":"y"},"tom":0.85}]}`;
 
   const ELETRO = tipica => `ELETRÔNICA (vale mais que as regras gerais quando discordarem):
 - O modelo é uma placa ou um circuito, deitado no plano XZ, com os componentes para cima (+Y). O topo da placa fica em y=0. Unidade mm, categoria "eletronica", "vista":{"yaw":25,"pitch":50}. Nada de corte: "casca":false em tudo.
@@ -146,10 +147,11 @@ ${tipica ? '- Não há dados da placa exata deste modelo. Mostre como ela costum
     }
     async chamaUma(etapa, entrada, o) {
       const t0 = Date.now(), reg = { etapa, tier: o.modelTier || '', web: !!o.webSearch, quando: t0 }; if (o.effort) reg.esforco = o.effort; if (o.images) reg.fotos = o.images.length; Object.assign(reg, this.tela.sinais?.());
+      const tarefa = etapa.split(' ')[0], medida = this.tela.prazo?.tarefa(tarefa);
       const ver = o.onText; if (ver) o = { ...o, onText: u => { reg.inicio ??= Math.round((Date.now() - t0) / 1000); ver(u); } };
       try { const r = await this.pedir(entrada, this.op(o)); reg.ok = true; reg.letras = r.text.length; reg.cortada = !!r.truncated; return r; }
       catch (e) { const c = e && typeof e === 'object' ? e : {}; reg.ok = false; reg.codigo = String(c.code || c.name || 'erro'); reg.motivo = String(c.message || e || '').slice(0, 400); reg.letras = (c.text || '').length; reg.oculta = document.hidden; this.falha = reg; throw e; }
-      finally { reg.s = Math.round((Date.now() - t0) / 1000); this.diario.push(reg); if (this.diario.length > 60) this.diario.shift(); this.tela.registro?.(this.diario); }
+      finally { if (medida) this.tela.prazo.fim(reg.ok); reg.s = Math.round((Date.now() - t0) / 1000); this.diario.push(reg); if (this.diario.length > 60) this.diario.shift(); this.tela.registro?.(this.diario); }
     }
     // falhas em que repetir não adianta ou não cabe a nós
     fatal(e) { return ['cancelled', 'not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed', 'rate_limited', 'session_expired', 'refused'].includes(e && e.code); }
@@ -266,6 +268,17 @@ ${m.partes.map(p => `${p.id} | ${p.nome} | ${p.txt}`).join('\n').slice(0, 9000)}
       new Leitor(x => { const de = Modelo.slug(x.de), em = Modelo.slug(x.em), como = t(x.como, 90); if (x.t === 'rel' && l.length < 24 && de !== em && ids.has(de) && ids.has(em) && como && !l.some(q => q.de === de && q.em === em)) l.push({ de, em, como, porque: t(x.porque, 220), tipo: t(x.tipo, 12) }); }).le(r.text);
       return l;
     }
+    // cores de um modelo que nasceu sem elas
+    async cores(m) {
+      this.corCtl?.abort(); const ctl = this.corCtl = new AbortController(); let n = 0;
+      const r = await this.chamaUma('cores', `Escolha a cor de cada peça deste objeto para uma ilustração técnica: a do material no objeto real (placa eletrônica verde, cobre alaranjado, borracha cinza-escura, madeira marrom). Não precisa ser exata, só fazer sentido. Peças vizinhas devem se distinguir. Evite preto e branco puros.
+Um objeto JSON por linha, um para cada peça, sem mais nada: {"id":"id da peça","cor":"#rrggbb"}
+
+OBJETO: ${m.cabeca.nome}. ${m.cabeca.resumo || ''}
+PEÇAS (id | nome | dado):
+${m.partes.map(p => `${p.id} | ${p.nome} | ${p.dado}`).join('\n').slice(0, 6000)}`, { modelTier: 'default', ...RAPIDO, signal: ctl.signal });
+      new Leitor(x => { if (m.aplicar({ t: 'cor', id: x.id, cor: x.cor })) n++; }).le(r.text); return n;
+    }
     // ---------- eletrônica
     eletronica(objeto, pedido, { tipica, daTela }, imagens = [], visto = '') { return this.criar(objeto, pedido, imagens, visto, null, { eletro: true, tipica, pai: daTela ? this.tela.ref() : null }); }
     // lê a foto de uma placa: o que é, onde está cada componente, o que parece errado
@@ -354,20 +367,21 @@ Problema: ${t(a.sintomas, 1500) || 'não informado'}.${a.causa ? '\nCausa a trat
 ${web ? 'Faça poucas buscas, no máximo 2: o manual do fabricante ou um guia de reparo deste modelo ou de um parecido.' : 'Use o que você sabe e diga o que é incerto.'}
 
 Responda só com um objeto JSON por linha:
-{"t":"conserto","titulo":"até 7 palavras, começando pelo verbo","resumo":"1 ou 2 frases: o que vai ser feito e por que resolve","quem":"voce|tecnico","nivel":"facil|medio|dificil","tempo":"estimativa curta","riscos":["eletrico|gas|agua|calor|pressao|corte|queda|mola|quimico|transito"],"ferramentas":[""],"materiais":["peça ou material, com a medida se for certa"],"trocar":"quando vale mais trocar o objeto ou levar à assistência, 1 frase"}
-{"t":"passo","titulo":"até 6 palavras","texto":"uma ação só, com o detalhe que evita erro, até 45 palavras","peca":"id ou null","mover":"tirar|recolocar|nada","cuidado":"só se houver risco neste passo, 1 frase"}
+{"t":"conserto","titulo":"até 7 palavras, começando pelo verbo","resumo":"1 ou 2 frases: o que vai ser feito e por que resolve","quem":"voce|tecnico","nivel":"facil|medio|dificil","tempo":"estimativa curta","riscos":["eletrico|gas|agua|calor|pressao|corte|queda|mola|quimico|transito"],"ferramentas":[""],"materiais":["peça ou material, com a medida se for certa"],"idioma":"pt-BR","trocar":"quando vale mais trocar o objeto ou levar à assistência, 1 frase"}
+{"t":"passo","titulo":"até 6 palavras","texto":"uma ação só, com o detalhe que evita erro, até 45 palavras","peca":"id ou null","mover":"tirar|recolocar|nada","gesto":"puxar|encaixar|girar|desparafusar|parafusar|limpar|lubrificar|trocar|olhar","ferramenta":"mao|fenda|chave|alicate|pano|escova|oleo","cuidado":"só se houver risco neste passo, 1 frase"}
 {"t":"conferir","texto":"como testar no fim se funcionou"}
 {"t":"fim"}
 
 - De 4 a 12 passos, na ordem real. O primeiro deixa o objeto seguro (desligar, fechar o registro, apoiar). Para desmontar, uma peça por passo, com "mover":"tirar"; na volta, "recolocar" na ordem inversa. Não pule a montagem.
+- Cada passo vira uma animação no modelo: "peca" é a peça em que a mão ou a ferramenta age, "gesto" é o que se faz com ela ("girar" é rosquear com a mão) e "ferramenta" é a que aparece agindo ("chave" é chave de boca). O título diz a ação como em "Retire a hélice".
 - "quem" é "tecnico", e os passos dizem só o que fazer até ele chegar e o que contar a ele, quando envolver: gás; instalação elétrica da casa; interior de fonte, micro-ondas, TV, inversor, compressor ou bateria de lítio; freio, direção, airbag ou suspensão de veículo; elevador; equipamento médico; arma; estrutura de prédio.
 - Nada de contornar proteção (fusível, disjuntor, termostato, trava, válvula) nem de trabalhar com o objeto ligado.
 - O modelo exato pode ser diferente: quando o encaixe ou o parafuso variar, diga isso. Não invente códigos de peça, medidas nem preços.
 - Idioma da pessoa: ${this.idioma()}.`);
         new Leitor(x => {
-          if (x.t === 'conserto') Object.assign(g, { titulo: t(x.titulo, 90), resumo: t(x.resumo, 400), quem: x.quem === 'tecnico' ? 'tecnico' : 'voce', nivel: ['facil', 'medio', 'dificil'].includes(x.nivel) ? x.nivel : 'medio', tempo: t(x.tempo, 40), riscos: lista(x.riscos, 4, 12), ferramentas: lista(x.ferramentas, 10, 60), materiais: lista(x.materiais, 10, 90), trocar: t(x.trocar, 300) });
+          if (x.t === 'conserto') Object.assign(g, { titulo: t(x.titulo, 90), resumo: t(x.resumo, 400), quem: x.quem === 'tecnico' ? 'tecnico' : 'voce', nivel: ['facil', 'medio', 'dificil'].includes(x.nivel) ? x.nivel : 'medio', tempo: t(x.tempo, 40), riscos: lista(x.riscos, 4, 12), ferramentas: lista(x.ferramentas, 10, 60), materiais: lista(x.materiais, 10, 90), trocar: t(x.trocar, 300), idioma: /^[a-z]{2}(-[A-Za-z]{2,4})?$/.test(x.idioma) ? x.idioma : 'pt-BR' });
           if (x.t === 'conferir') g.conferir = t(x.texto, 400);
-          if (x.t === 'passo' && g.passos.length < 16 && t(x.titulo, 80)) { const peca = Modelo.slug(x.peca); g.passos.push({ titulo: t(x.titulo, 80), texto: t(x.texto, 500), peca: ids.has(peca) ? peca : null, mover: ['tirar', 'recolocar'].includes(x.mover) ? x.mover : '', cuidado: t(x.cuidado, 240) }); }
+          if (x.t === 'passo' && g.passos.length < 16 && t(x.titulo, 80)) { const peca = Modelo.slug(x.peca); g.passos.push({ titulo: t(x.titulo, 80), texto: t(x.texto, 500), peca: ids.has(peca) ? peca : null, mover: ['tirar', 'recolocar'].includes(x.mover) ? x.mover : '', gesto: Cena.gestos.includes(x.gesto) ? x.gesto : '', ferramenta: Cena.ferramentas.includes(x.ferramenta) ? x.ferramenta : '', cuidado: t(x.cuidado, 240) }); }
         }).le(s.text);
         if (!g.passos.length) throw { code: 'sem_conserto' };
         // na dúvida, o aviso de eletricidade aparece: é o risco mais comum e o que menos se vê
@@ -447,8 +461,8 @@ Responda só com um objeto JSON por linha:
       await this.criar(r.objeto, r.pedido, r.fotos || [], r.visto, r);
     }
     async criar(objeto, pedido, fotos = [], visto = '', r = null, modo = {}) {
-      const ras = this.ras = r || { ...modo, objeto, pedido, visto, capricho: this.capricho, conversa: this.conversa.slice(-6), plano: [], pecas: [] }; ras.fotos = fotos; this.capricho = !!ras.capricho; this.relCtl?.abort(); this.tela.rascunho?.();
-      await this.fazer(objeto, pedido, fotos, visto, ras);
+      const ras = this.ras = r || { ...modo, objeto, pedido, visto, capricho: this.capricho, conversa: this.conversa.slice(-6), plano: [], pecas: [] }; ras.fotos = fotos; this.capricho = !!ras.capricho; this.relCtl?.abort(); this.corCtl?.abort(); this.tela.rascunho?.(); this.tela.prazo?.criacao(this.capricho);
+      await this.fazer(objeto, pedido, fotos, visto, ras); this.tela.prazo?.fim(!r && !this.faltam().length);
       this.acabou();
     }
     acabou() { const o = this.obra, tem = new Set((o.m?.partes || []).map(p => p.id)); if (o.fechado && o.plano.every(p => tem.has(Modelo.slug(p.id)))) { this.ras = null; this.tela.rascunho?.(); } }
@@ -554,7 +568,7 @@ De 12 a 18 peças, com as externas maiores primeiro e depois as internas.`) + ja
           await new Promise(r => espera.push(r));
         }
       };
-      const receber = x => { if (x.t === 'peca' && m.aplicar(x) === 'peca') { q.texto(`Modelando: ${m.partes.length}${o.fechado ? ' de ' + o.plano.length : ''} peças`); this.tela.mudou(); this.tela.rascunho?.(); } };
+      const receber = x => { if (x.t === 'peca' && m.aplicar(x) === 'peca') { q.texto(`Modelando: ${m.partes.length}${o.fechado ? ' de ' + o.plano.length : ''} peças`); if (o.fechado) this.tela.prazo?.andou(m.partes.length, o.plano.length); this.tela.mudou(); this.tela.rascunho?.(); } };
       const leva = async ids => {
         for (const tier of [this.tier, 'default']) {
           let f = faltam(ids); if (!f.length || grave) return;
@@ -585,11 +599,11 @@ De 12 a 18 peças, com as externas maiores primeiro e depois as internas.`) + ja
       }
     }
     async mudar(m, pedido, passo, extra) {
-      const n = { peca: 0, remover: 0, modelo: 0 }, erros = m.erros.splice(0);
+      const n = { peca: 0, remover: 0, modelo: 0, cor: 0 }, erros = m.erros.splice(0);
       const spec = [{ t: 'modelo', ...m.cabeca, fontes: undefined }, ...m.spec.pecas.map(p => ({ t: 'peca', ...p }))].map(o => JSON.stringify(o)).join('\n');
-      const prompt = `Você é modelador 3D de ilustrações técnicas e vai alterar um modelo existente.\n\n${pedido}\n\n${OFICIO}\n\n${FORMATO}\n\nNESTA TAREFA escreva somente o que muda, uma linha por objeto:\n- {"t":"peca",...} completa, com o mesmo id, para substituir uma peça; com id novo, para acrescentar\n- {"t":"remover","id":"..."} para tirar\n- {"t":"modelo",...} só com os campos do cabeçalho que mudam\nTermine com {"t":"fim"}. Se nada precisa mudar, escreva só {"t":"fim"}. Mantenha o idioma dos textos.${erros.length ? '\n\nFormas que falharam ao montar:\n' + erros.slice(0, 20).join('\n') : ''}\n\nMODELO ATUAL:\n${spec.slice(0, 150000)}`;
-      await this.escrever(prompt, o => { const x = m.aplicar(o); if (x) { n[x]++; passo.texto(`${extra.fazendo}: ${n.peca + n.remover} ${n.peca + n.remover === 1 ? 'peça' : 'peças'}`); this.tela.mudou(); } }, extra.opc);
-      return n.peca + n.remover + n.modelo;
+      const prompt = `Você é modelador 3D de ilustrações técnicas e vai alterar um modelo existente.\n\n${pedido}\n\n${OFICIO}\n\n${FORMATO}\n\nNESTA TAREFA escreva somente o que muda, uma linha por objeto:\n- {"t":"peca",...} completa, com o mesmo id, para substituir uma peça; com id novo, para acrescentar\n- {"t":"remover","id":"..."} para tirar\n- {"t":"cor","id":"...","cor":"#rrggbb"} quando só a cor muda\n- {"t":"modelo",...} só com os campos do cabeçalho que mudam\nTermine com {"t":"fim"}. Se nada precisa mudar, escreva só {"t":"fim"}. Mantenha o idioma dos textos. Vá direto às linhas que mudam, sem rever o resto do modelo.${erros.length ? '\n\nFormas que falharam ao montar:\n' + erros.slice(0, 20).join('\n') : ''}\n\nMODELO ATUAL:\n${spec.slice(0, 150000)}`;
+      await this.escrever(prompt, o => { const x = m.aplicar(o); if (x) { n[x]++; passo.texto(`${extra.fazendo}: ${n.peca + n.remover + n.cor} ${n.peca + n.remover + n.cor === 1 ? 'peça' : 'peças'}`); this.tela.mudou(); } }, extra.opc);
+      if (n.cor) this.tela.cores(true); return n.peca + n.remover + n.modelo + n.cor;
     }
     async conferir(m, objeto) {
       if (!this.lim.images) return;
@@ -607,7 +621,7 @@ De 12 a 18 peças, com as externas maiores primeiro e depois as internas.`) + ja
       const m = this.tela.modelo(), p = this.tela.passo('Alterando o modelo'); if (!m) return;
       const antes = m.spec, ids = m.partes.map(p => p.id).join(); this.tela.guardar(antes);
       try {
-        const n = await this.mudar(m, `Pedido da pessoa: ${pedido}${fotos.length ? '\nAs imagens são as fotos que ela enviou como referência.' : ''}\n\nFicha técnica (dados):\n${this.dossie.slice(0, 6000)}`, p, { fazendo: 'Alterando', opc: fotos.length ? { images: fotos } : {} });
+        const n = await this.mudar(m, `Pedido da pessoa: ${pedido}${fotos.length ? '\nAs imagens são as fotos que ela enviou como referência.' : ''}\n\nFicha técnica (dados):\n${this.dossie.slice(0, 6000)}`, p, { fazendo: 'Alterando', opc: { ...this.folego, ...(fotos.length ? { images: fotos } : {}) } });
         p.fim(n ? 'Alterei o modelo' : 'Nada precisou mudar'); if (m.partes.map(p => p.id).join() !== ids) m.relacoes = null; this.tela.pronto(true); this.tela.salvar(); if (!m.relacoes) this.tela.relacionar?.(m);
       } catch (e) { p.erro(); this.tela.restaurar(antes); throw e; }
     }

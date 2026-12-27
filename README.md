@@ -12,6 +12,9 @@ Abra `index.html` com dois cliques para explorar os modelos prontos. A conversa 
 - `js/aula.js`, `js/aulas.js`: modo aula (passeio narrado e quiz) e as aulas dos modelos prontos. A voz é a do Claude, onde o claude.ai a oferece, ou a do navegador; sem nenhuma, a aula segue em texto
 - `js/elos.js`, `js/relacoes.js`: como uma peça age sobre a outra. Setas no desenho, lista na ficha e o passeio "Como funciona"; nos modelos novos quem escreve as relações é a IA, depois do modelo pronto
 - `js/conserto.js`: conserto passo a passo de qualquer objeto, com a peça de cada passo destacada e as já tiradas afastadas no modelo. Os avisos de segurança são fixos, escolhidos pelo tipo de risco
+- `js/cena.js`: animação de cada passo do conserto (a peça sai, volta, gira ou é limpa) e as ferramentas desenhadas
+- `js/cores.js`: cores opcionais dos modelos prontos; nos outros, a IA escolhe
+- `js/prazo.js`: previsão de tempo, pela média do uso da própria pessoa
 - `js/viewer.js`: motor de desenho e câmera
 - `js/biblioteca.js`: biblioteca pública (busca, categorias, publicar) e o link de cada modelo, `#m-<id>`. Cartões em `biblioteca/<id>` e desenhos em `modelos/<id>` no banco do artifact; só editores escrevem
 - `js/exemplos.js`, `js/acervo.js`, `js/placa.js`: motor de quatro tempos, olho humano, telescópio Hubble, garrafa térmica e placa-mãe; miniaturas em `img/`

@@ -32,14 +32,16 @@
     }`;
   const COLOR = CUT + `
     uniform vec3 uLit, uShade, uPaper, uAccent;
-    uniform float uTone, uSel, uDim;
+    uniform float uTone, uSel, uDim, uCores; uniform vec4 uCor;
     void main(){
       vec3 n = corte();
       float l = dot(n, normalize(vec3(-.45,.75,.6))) * .5 + .5;
       float band = floor(l * 6. + .5) / 6.;
       l = clamp(mix(l, band, .55) * 1.12 * uTone, 0., 1.);
-      vec3 c = mix(uShade, uLit, smoothstep(.12, .95, l));
-      if (uFace > .5) c = mix(uLit, uShade, .42); else if (!gl_FrontFacing) c = mix(c, uShade, .35);
+      float s = smoothstep(.12, .95, l);
+      vec3 c = mix(uShade, uLit, s);
+      if (uCores * uCor.a > .5) c = (uCor.rgb * .9 + .05) * mix(.5, 1.04, s) + .07 * s * s;   // cor opcional, com o mesmo sombreado
+      if (uFace > .5) c = uCores * uCor.a > .5 ? uCor.rgb * .82 + .06 : mix(uLit, uShade, .42); else if (!gl_FrontFacing) c = uCores * uCor.a > .5 ? c * .72 : mix(c, uShade, .35);
       c = mix(c, uPaper, uDim * .72);
       c = mix(c, mix(uAccent, c, .62), uSel);
       gl_FragColor = vec4(c, 1. - uSel);   // alfa guarda o destaque
@@ -113,7 +115,7 @@
       this.root = new T.Group(); this.scene.add(this.root);
       this.meshes = [];
       const v3 = () => ({ value: new T.Vector3() });
-      this.u = { uLit: v3(), uShade: v3(), uPaper: v3(), uInk: v3(), uAccent: v3(), uPx: { value: 1 } };
+      this.u = { uLit: v3(), uShade: v3(), uPaper: v3(), uInk: v3(), uAccent: v3(), uPx: { value: 1 }, uCores: { value: 0 } };
       this.res = new T.Vector2(1, 1); this.tan = new T.Vector2();
       const o = { type: T.HalfFloatType, stencilBuffer: true, minFilter: T.NearestFilter, magFilter: T.NearestFilter };
       this.tC = new T.WebGLRenderTarget(4, 4, { samples: 4, stencilBuffer: true });
@@ -160,10 +162,11 @@
     }
     // distância para caber uma área de meia-largura hw e meia-altura hh
     fit(hw, hh) { return Math.max(hw / this.tan.x, hh / this.tan.y); }
-    add(geo, part, parent, { tone = 1, minPx = 0, corte = null, face = false, vidro = false } = {}) {
+    add(geo, part, parent, { tone = 1, minPx = 0, corte = null, face = false, vidro = false, cor = null } = {}) {
       const own = { ...this.u, uTone: { value: tone }, uSel: { value: 0 }, uDim: { value: 0 },
         uId: { value: this.meshes.length + 1 },
-        uCut: { value: new T.Vector4() }, uCutOn: { value: 0 }, uFace: { value: face ? 1 : 0 }, uVidro: { value: vidro ? 1 : 0 }, uMinPx: { value: minPx } };
+        uCut: { value: new T.Vector4() }, uCutOn: { value: 0 }, uFace: { value: face ? 1 : 0 }, uVidro: { value: vidro ? 1 : 0 }, uMinPx: { value: minPx }, uCor: { value: new T.Vector4() } };
+      if (cor) this.tinge(own, cor);
       const mk = f => new T.ShaderMaterial({ vertexShader: VERT, fragmentShader: f, uniforms: own, side: T.DoubleSide, ...(face ? { stencilWrite: true, stencilFunc: T.NotEqualStencilFunc, stencilRef: 0, stencilFail: T.ZeroStencilOp, stencilZFail: T.ZeroStencilOp, stencilZPass: T.ZeroStencilOp } : {}) });
       const m = new T.Mesh(geo); m.userData = { part, own, corte, C: mk(COLOR), G: mk(GBUF) };
       m.material = m.userData.C; m.frustumCulled = false;
@@ -179,6 +182,15 @@
           stencilWrite: true, stencilFunc: T.AlwaysStencilFunc, stencilFail: op, stencilZFail: op, stencilZPass: op }));
         c.frustumCulled = false; c.renderOrder = ordem; m.parent.add(c); return c;
       });
+    }
+    // cores: cada malha pode ter uma; elas só aparecem com cores(true)
+    tinge(own, hex) { const c = new T.Color().setStyle(hex, T.LinearSRGBColorSpace); own.uCor.value.set(c.r, c.g, c.b, 1); }
+    pinta(part, hex) { for (const m of this.meshes) if (m.userData.part === part && !m.userData.propria) this.tinge(m.userData.own, hex); this.dirty = true; }
+    cores(sim) { this.u.uCores.value = sim ? 1 : 0; this.dirty = true; }
+    // tira do palco as malhas de uma peça
+    tira(part) {
+      this.meshes = this.meshes.filter(m => { if (m.userData.part !== part) return true; m.geometry.dispose(); m.userData.C.dispose(); m.userData.G.dispose(); return false; });
+      this.meshes.forEach((m, i) => { m.userData.own.uId.value = i + 1; });
     }
     clear() {                // esvazia o palco para receber outro objeto
       for (const m of this.meshes) { m.geometry.dispose(); m.userData.C.dispose(); m.userData.G.dispose(); }
@@ -198,7 +210,7 @@
       }
     }
     highlight(fn, dim) {     // fn(malha) → 0..1
-      for (const m of this.meshes) { const s = fn(m); m.userData.own.uSel.value = s; m.userData.own.uDim.value = s ? 0 : dim; }
+      for (const m of this.meshes) { const s = fn(m); m.userData.own.uSel.value = s; m.userData.own.uDim.value = s || m.userData.part[0] === '_' ? 0 : dim; }
       this.comp.uniforms.uDimAll.value = dim; this.dirty = true;
     }
     draw() {
@@ -227,7 +239,7 @@
       this.r.readRenderTargetPixels(this.tG, px, py, n, n, buf);
       let best = null, bd = 1e9;
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-        const id = Math.round(T.DataUtils.fromHalfFloat(buf[(j * n + i) * 4 + 2])); if (!id) continue;
+        const id = Math.round(T.DataUtils.fromHalfFloat(buf[(j * n + i) * 4 + 2])); if (!id || this.meshes[id - 1]?.userData.part[0] === '_') continue;      // "_": não é peça do objeto
         const d = (i - k) ** 2 + (j - k) ** 2; if (d < bd) { bd = d; best = this.meshes[id - 1]; }
       }
       return best && best.userData.part;
