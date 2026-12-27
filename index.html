@@ -25,8 +25,17 @@
     <h2 id="fNome"></h2><p id="fDado"></p><p id="fTxt"></p>
     <p id="fAprox">Forma ou posição aproximada.</p>
     <p id="fFalha" hidden><strong>Defeitos:</strong> <span></span></p>
+    <div id="fFaz" class="elos" hidden><h3>Age sobre</h3><ul></ul></div>
+    <div id="fRecebe" class="elos" hidden><h3>Recebe de</h3><ul></ul></div>
     <div id="fLiga" hidden><span>Ligado a</span><div></div></div>
+    <button id="fSo" type="button" aria-pressed="false" hidden>Ver só estas peças</button>
     <button id="perguntar" type="button">Perguntar sobre esta peça</button>
+  </section>
+  <section id="elo" hidden aria-label="Como funciona">
+    <button id="eFechar" type="button" aria-label="Fechar">×</button>
+    <div aria-live="polite"><p id="eOnde"></p><h2 id="eTxt"></h2><p id="eComo"></p><p id="ePorque"></p></div>
+    <button id="eSo" type="button" aria-pressed="false">Ver só estas peças</button>
+    <div id="ePe"><button id="eVoltar" type="button">Voltar</button><button id="ePausa" type="button">Pausar</button><button id="eAvancar" type="button">Avançar</button></div>
   </section>
   <p id="chegando" role="status" hidden></p>
   <div id="semgl">Este navegador não conseguiu abrir o desenho em 3D. Tente em outro, com a aceleração gráfica ligada.</div>
@@ -36,6 +45,7 @@
   <label for="separar">Separar <input id="separar" type="range" min="0" max="100" value="0"></label>
   <button id="funcionar" type="button" aria-pressed="false">Funcionar</button>
   <button id="inicio" type="button">Início</button>
+  <button id="comoFunciona" type="button" aria-pressed="false">Como funciona</button>
   <button id="aulaAbre" type="button">Aula</button>
   <button id="eletronica" type="button">Eletrônica</button>
 </div>
@@ -122,6 +132,8 @@
 <script src="js/exemplos.js"></script>
 <script src="js/acervo.js"></script>
 <script src="js/placa.js"></script>
+<script src="js/relacoes.js"></script>
+<script src="js/elos.js"></script>
 <script src="js/sputnik.js"></script>
 <script src="js/aulas.js"></script>
 <script src="js/aula.js"></script>

@@ -8,7 +8,7 @@
   class Modelo {
     static slug(x) { return slug(x); }
     constructor(v) { this.v = v; v.clear(); this.cabeca = {}; this.pecas = new Map(); this.erros = []; this.e = 0; this.c = 0; this.t = 0; this.eixoCorte(); }
-    get spec() { return { cabeca: this.cabeca, pecas: [...this.pecas.values()].map(p => p.dados), ...(this.aula ? { aula: this.aula } : {}) }; }
+    get spec() { return { cabeca: this.cabeca, pecas: [...this.pecas.values()].map(p => p.dados), ...(this.aula ? { aula: this.aula } : {}), ...(this.relacoes ? { relacoes: this.relacoes } : {}) }; }
     get partes() { return [...this.pecas.values()].map(p => p.ficha); }
     get temCorte() { return this.partes.some(p => p.casca); }
     get temMov() { return [...this.pecas.values()].some(p => p.movs.length); }
@@ -147,6 +147,14 @@
       }
       this.v.dirty = true;
     }
+    // deixa à vista só estas peças; sem lista, todas
+    so(ids) { for (const [id, p] of this.pecas) p.grupo.visible = !ids || ids.has(id); this.v.dirty = true; }
+    // ponto da peça mais perto do centro dela, para as setas
+    meioDe(id) {
+      const p = this.pecas.get(id); if (!p) return null;
+      if (!p.nucleo) { const c = new T.Vector3(); for (const a of p.amostra) c.add(a); c.divideScalar(p.amostra.length || 1); p.nucleo = p.amostra.reduce((b, a) => a.distanceToSquared(c) < b.distanceToSquared(c) ? a : b, p.amostra[0]); }
+      return this.noMundo(id, p.nucleo);
+    }
     // cantos (no mundo) do que precisa caber na tela
     cantos(e, id) {
       const o = []; if (!this.caixa) return o; if (e > 0) this.separar();
@@ -182,6 +190,7 @@
     }
     ancoras(id) { return [[null, this.o.ancora(id)]]; }
     noMundo(id) { return this.o.ancora(id); }
+    meioDe(id) { return this.o.ancora(id); }
   }
   window.Modelo = Modelo; window.SputnikPronto = SputnikPronto;
 })();

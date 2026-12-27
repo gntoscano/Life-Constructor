@@ -28,8 +28,8 @@ canvas{display:block;width:100%;height:100%;cursor:grab;outline-offset:-3px}canv
 #fechar,#mFechar{position:absolute;right:0;top:0;width:44px;padding:0;font-size:24px;line-height:1;color:var(--fraco)}
 #perguntar{padding:0;font-size:15px;text-decoration:underline;text-underline-offset:3px}
 #semgl{position:absolute;inset:0;display:none;place-items:center;padding:24px;text-align:center}.semgl #semgl{display:grid}
-#controles{grid-row:3;border-top:1px solid var(--fio);display:flex;flex-wrap:wrap;align-items:center;gap:4px 20px;padding:8px 22px;font-size:15px}
-#controles label{display:flex;align-items:center;gap:10px;flex:1 1 150px;min-height:44px}
+#controles{grid-row:3;border-top:1px solid var(--fio);display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:8px 22px;font-size:15px}
+#controles label{display:flex;align-items:center;gap:10px;flex:1 1 120px;min-height:44px}
 input[type=range]{flex:1;accent-color:var(--acento);height:32px;margin:0;cursor:pointer}
 #controles button{border:1px solid var(--fio);border-radius:4px;white-space:nowrap}
 #controles button:hover{border-color:var(--traco)}#controles [aria-pressed=true]{border-color:var(--acento);color:var(--acento)}
@@ -121,3 +121,18 @@ input[type=search]:focus,input[type=text]:focus{border-color:var(--traco);outlin
 .acao{align-self:flex-start;border:1px solid var(--acento);color:var(--acento);border-radius:4px}
 .parado{padding:12px 14px;border:1px solid var(--acento);border-radius:4px}.parado .acao{margin:10px 8px 0 0}
 @media (max-width:820px){#ampliada .fotoMarcada{max-width:none;margin:0}#ampliada .quadro img{width:200vw;max-width:none;max-height:none}#ampliada .legenda{position:sticky;left:0;width:calc(100vw - 44px)}}
+#setas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#setas path{fill:none}#setas .fio{stroke:var(--papel);stroke-width:6;opacity:.85}#setas .corre{stroke-width:2.2;stroke-dasharray:9 5;animation:corre .7s linear infinite}
+#setas .sai .corre{stroke:var(--acento)}#setas .sai .ponta{fill:var(--acento)}#setas .chega .corre{stroke:var(--texto)}#setas .chega .ponta{fill:var(--texto)}#setas .ponta{stroke:var(--papel);stroke-width:1.5;paint-order:stroke}
+#setas text{font:600 13px/1 var(--mono);fill:var(--texto);stroke:var(--papel);stroke-width:4;paint-order:stroke;stroke-linejoin:round}
+@keyframes corre{to{stroke-dashoffset:-14}}@media(prefers-reduced-motion:reduce){#setas .corre{animation:none}}
+.elos{margin-top:10px}.elos h3{font:400 14px/1.4 var(--mono);color:var(--fraco)}#fFaz h3{color:var(--acento)}.elos li{font-size:15px;line-height:1.35;padding:4px 0}.elos button{padding:0;min-height:30px;margin-right:7px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+#fSo,#eSo{padding:0;font-size:15px;text-decoration:underline;text-underline-offset:3px;margin-right:18px}
+#elo{position:absolute;left:16px;bottom:16px;width:min(400px,calc(100% - 32px));padding:12px 16px;background:var(--papel);border:1px solid var(--fio);border-radius:4px}
+#eOnde{font:400 14px/1.4 var(--mono);color:var(--fraco);padding-right:36px}#eTxt{font-size:19px;line-height:1.25;font-weight:600;margin-top:4px}#eComo{margin-top:5px;font-weight:600;font-size:16px}#eTxt .seta{color:var(--acento)}#ePorque{font-size:15px;margin-top:6px}#ePorque:empty{display:none}
+#eFechar{position:absolute;right:0;top:0;width:44px;padding:0;font-size:24px;line-height:1;color:var(--fraco)}
+#ePe{display:flex;gap:8px;margin-top:6px}#ePe button{flex:1;border:1px solid var(--fio);border-radius:4px;padding:0 8px}
+@media(max-width:820px){aside #elo{inset:0;width:auto;border:0;border-radius:0;z-index:2;display:flex;flex-direction:column;overflow:auto}aside #ePe{margin-top:auto;padding-top:8px}aside #eSo{align-self:flex-start}#controles{gap:0 8px}}
+.fiosFoto{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.fiosFoto path{fill:none}.fiosFoto .fio{stroke:#fff;stroke-width:6}.fiosFoto .corre{stroke:#dc2f36;stroke-width:2.6;stroke-dasharray:9 5;animation:corre .7s linear infinite}.fiosFoto .ponta{fill:#dc2f36;stroke:#fff;stroke-width:1.5}
+.passosPe{display:flex;gap:8px;margin-top:10px}.passosPe button{flex:1;border:1px solid var(--fio);border-radius:4px}.legenda .porque{color:var(--fraco)}
+@media(prefers-reduced-motion:reduce){.fiosFoto .corre{animation:none}}
