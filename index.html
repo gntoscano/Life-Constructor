@@ -40,7 +40,7 @@
   <section id="guia" hidden aria-label="Conserto passo a passo">
     <button id="gFechar" type="button" aria-label="Fechar">×</button>
     <div aria-live="polite"><p id="gOnde"></p><div id="gTrilho"><div id="gBarra"></div></div><h2 id="gTit"></h2><p id="gTxt"></p><p id="gCuidado" class="seguro"></p></div>
-    <button id="gAjuda" type="button">Travei aqui</button>
+    <div id="gMais"><button id="gVideo" type="button">Assistir</button><button id="gVoz" type="button" aria-pressed="true">Voz ligada</button><span id="gSlot" hidden></span><button id="gAjuda" type="button">Travei aqui</button></div>
     <div id="gPe"><button id="gVoltar" type="button">Voltar</button><button id="gAvancar" type="button">Feito</button></div>
   </section>
   <p id="chegando" role="status" hidden></p>
@@ -53,6 +53,7 @@
   <button id="comoFunciona" type="button" aria-pressed="false">Como funciona</button>
   <button id="aulaAbre" type="button">Aula</button>
   <button id="consertar" type="button">Consertar</button>
+  <button id="cores" type="button" aria-pressed="false">Cores</button>
   <button id="eletronica" type="button">Eletrônica</button>
   <button id="funcionar" type="button" aria-pressed="false">Funcionar</button>
   <button id="inicio" type="button">Início</button>
@@ -74,6 +75,7 @@
       </div>
     </div>
     <form id="form">
+      <div id="prazo" hidden><p id="pzTxt" role="status"></p><div id="pzTrilho"><div id="pzBarra"></div></div></div>
       <p id="assunto" hidden><span id="assuntoTxt"></span><button id="tiraAssunto" type="button" aria-label="Não perguntar sobre esta peça">×</button></p>
       <label class="oculto" for="msg">Mensagem</label>
       <div id="fotos" hidden><ul id="fLista"></ul><p>A foto vai para o Claude pela sua conta. O app não a guarda.</p></div>
@@ -81,7 +83,7 @@
       <div>
         <button id="foto" type="button" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3.5 7.5h4l1.6-2.5h5.8l1.6 2.5h4v11.5h-17z"/><circle cx="12" cy="13" r="3.6"/></svg>Foto</button>
         <input id="arquivo" type="file" accept="image/*" multiple hidden>
-        <label for="capricho" id="lCapricho"><input id="capricho" type="checkbox"><span>Mais detalhes<span class="largo">, mais lento</span></span></label>
+        <div id="modo" role="radiogroup" aria-label="Quanto detalhar"><label title="Menos detalhes"><input id="simples" type="radio" name="modo" checked><span>Rápido<small id="tNormal"></small></span></label><label title="Mais detalhes"><input id="capricho" type="radio" name="modo"><span>Detalhado<small id="tDetalhes"></small></span></label></div>
         <button id="enviar" type="submit">Enviar</button>
       </div>
       <p id="aviso" hidden></p>
@@ -142,7 +144,10 @@
 <script src="js/acervo.js"></script>
 <script src="js/placa.js"></script>
 <script src="js/relacoes.js"></script>
+<script src="js/cores.js"></script>
+<script src="js/prazo.js"></script>
 <script src="js/elos.js"></script>
+<script src="js/cena.js"></script>
 <script src="js/conserto.js"></script>
 <script src="js/sputnik.js"></script>
 <script src="js/aulas.js"></script>

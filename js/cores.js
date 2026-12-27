@@ -1,0 +1,9 @@
+// Cores dos modelos que vêm com o app, por peça. Nos outros, quem escolhe é a IA (js/agente.js).
+window.CORES = {
+  motor: { pistao: '#c9ccd1', biela: '#8f959d', virabrequim: '#767c85', cilindro: '#9aa1a8', carter: '#a9adb0', cabecote: '#8d9399', valvulas: '#5c8fc4', 'escape-valvula': '#c2703f', molas: '#d8a62a', 'comando-admissao': '#b08a4a', 'comando-escape': '#b08a4a', corrente: '#4f545b', vela: '#e8e4d8', tampa: '#b5352f', carburador: '#c4a468', escapamento: '#8a6f5c', volante: '#5a6069', base: '#7a5a3c' },
+  olho: { esclera: '#f1ece2', coroide: '#8d2f2a', retina: '#e59a63', vasos: '#c22f2f', macula: '#d9b23c', nervo: '#e9d08f', cornea: '#bfe0ee', iris: '#3f7fae', cristalino: '#e6eef0', zonulas: '#d8cfc0', ciliar: '#a4574b', musculos: '#b8443f' },
+  hubble: { 'tubo-frontal': '#c5cad0', defletores: '#2f3338', porta: '#d3d6da', secundario: '#a9d0e6', trelica: '#4b4f55', primario: '#a9d0e6', modulo: '#cfd3d8', rodas: '#7e858d', traseira: '#c5cad0', instrumentos: '#c79a3b', paineis: '#2b4c8c', antena: '#e6e6e2' },
+  garrafa: { copo: '#c7cacd', rolha: '#34383d', espuma: '#efe6c8', vedacao: '#d8622e', externa: '#2f6f73', pegada: '#2b2e32', cobre: '#c87941', interna: '#c7cacd', bebida: '#6b3f22', getter: '#8a8f96', selo: '#7d8289', base: '#2b2e32' },
+  placa: { placa: '#1f7a43', soquete: '#d7d2c2', processador: '#b9bec4', regulador: '#33373c', bobinas: '#5a5f66', capacitores: '#3d4f86', slots: '#2f3a5c', memoria: '#2c8a4e', 'forca-placa': '#e4e0d2', 'forca-cpu': '#e4e0d2', chipset: '#8d949c', 'slot-video': '#2e3136', 'slot-extra': '#4a4e55', ssd: '#1d5fa8', discos: '#c23b34', bios: '#2a2d31', bateria: '#cfd2d6', portas: '#b8bcc1', rede: '#2a2d31', som: '#c99a2e', painel: '#d8b24a' },
+  sputnik: { escudo: '#d9dce0', frente: '#cfd3d7', antenas: '#b3b8be', parafusos: '#8a9097', radio: '#8c9a6a', baterias: '#d9a441', comutador: '#6b7078', sensores: '#c9572f', ventilador: '#5d7f9e', tras: '#c3c8cd' }
+};

@@ -8,7 +8,7 @@
   const pintar = () => {
     const n = el('i'); document.body.append(n);
     const cor = k => { n.style.color = `var(--${k})`; return getComputedStyle(n).color; };
-    v.palette({ uPaper: cor('papel'), uInk: cor('traco'), uLit: cor('claro'), uShade: cor('sombra'), uAccent: cor('acento') }); n.remove();
+    const T = cor('traco'); v.palette({ uPaper: cor('papel'), uInk: v.u.uCores.value && cor('escuro') === cor('papel') ? '#0b0c0d' : T, uLit: cor('claro'), uShade: cor('sombra'), uAccent: cor('acento') }); n.remove();
   };
   pintar(); matchMedia('(prefers-color-scheme: dark)').addEventListener('change', pintar);
   new MutationObserver(pintar).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
@@ -27,10 +27,10 @@
   };
   const enquadrar = () => {
     if (!m) return;
-    const par = !sel && elos.par, pts = par ? [...m.cantos(alvo.e, par.de), ...m.cantos(alvo.e, par.em)] : m.cantos(alvo.e, sel); if ((sel || par) && m.fixo) m.pose(at); if (!pts.length) return;
+    const par = !sel && elos.par, pts = par ? [...m.cantos(alvo.e, par.de), ...m.cantos(alvo.e, par.em)] : guia.ativo && sel ? [...m.cantos(0, sel, 0), ...m.cantos(0, sel, guia.sai ? 1 : 0)] : m.cantos(alvo.e, sel); if ((sel || par) && m.fixo) m.pose(at); if (!pts.length) return;
     const k = caber(pts, v.w.yaw, v.w.pitch);
     if (sel || par) {
-      k.dist = Math.max(k.dist * (par ? 1.25 : 1.5), caber(m.cantos(alvo.e), v.w.yaw, v.w.pitch).dist * (guia.ativo ? .75 : par ? .5 : .42));
+      k.dist = Math.max(k.dist * (par ? 1.25 : 1.5), caber(m.cantos(alvo.e), v.w.yaw, v.w.pitch).dist * (guia.ativo ? .52 : par ? .5 : .42));
       const f = $(par ? 'elo' : guia.ativo ? 'guia' : 'ficha');      // no computador a ficha fica sobre o desenho: a peça vai para o espaço livre ao lado ou acima dela
       if (!f.hidden && palco.contains(f)) { const W = palco.clientWidth, H = palco.clientHeight, x = (f.offsetLeft + f.offsetWidth) / W, y = (H - f.offsetTop) / H; if (x < .6) { k.sx = x; k.dist /= Math.max(.6, 1 - x); } else { k.sy = y; k.dist /= Math.max(.5, 1 - y); } }
     }
@@ -63,7 +63,7 @@
     $('resumo').textContent = m.cabeca.resumo || ''; $('aprox').textContent = m.cabeca.aprox || '';
     $('lista').replaceChildren(...m.partes.map(p => { const li = el('li'), b = el('button'); b.type = 'button'; b.dataset.p = p.id; b.setAttribute('aria-pressed', p.id === sel); b.append(p.nome, el('span', '', p.dado)); li.append(b); return li; }));
     $('fontes').replaceChildren(...(m.cabeca.fontes?.length ? [ligacoes(m.cabeca.fontes)] : []));
-    $('lCorte').hidden = !m.temCorte; $('funcionar').hidden = !m.temMov; elos.botao();
+    $('lCorte').hidden = !m.temCorte; $('funcionar').hidden = !m.temMov; elos.botao(); colorir();
   };
   const ligacoes = l => {
     const d = el('details', 'links'), u = el('ul'); d.append(el('summary', '', `Fontes (${l.length})`), u);
@@ -79,10 +79,23 @@
   });
   // ---------- conserto (js/conserto.js)
   const guia = new Conserto({
-    modelo: () => m, enquadrar: () => enquadrar(), corte(sim) { alvo.e = 0; alvo.c = sim && m.temCorte ? 1 : 0; anda = false; sincroniza(); }, escolher(id) { if (id !== sel) escolher(id, true); },
+    modelo: () => m, voz: () => aula.voz, calmo, enquadrar: () => enquadrar(), realce: () => realce(), acordada: () => acordada(), dormir: () => dormir(),
+    olhar(d) { const y = Math.atan2(d.x, d.z), k = base(v.w.yaw, 0).f.dot(d); if (k < -.25) angulo(y + (Math.sin(v.w.yaw - y) < 0 ? -1.1 : 1.1), v.w.pitch); },
+    corte(sim) { alvo.e = 0; alvo.c = sim && m.temCorte ? 1 : 0; anda = false; sincroniza(); }, escolher(id) { if (id !== sel) escolher(id, true); },
     fechaOutros() { elos.fecha(); aula.sai(true); }, perguntar(t) { if (estreita.matches) $('guia').hidden = true; aba('conversa'); $('msg').value = t; $('msg').focus(); },
     funcionou(g) { poe(el('div', 'eu', 'Funcionou')); const t = 'Que bom. Se o problema voltar, me conte o que mudou.'; poe(el('div', 'ia', t)); desce(); agente?.conversa.push({ role: 'user', content: `O conserto funcionou: ${g.titulo}` }, { role: 'assistant', content: t }); },
     falhou(g, feitos) { if (!agente || construindo) return; aba('conversa'); eu('Fiz tudo e não funcionou'); trabalhar(() => { agente.conversa.push({ role: 'user', content: `Fiz o conserto "${g.titulo}" e não funcionou.` }); return agente.sozinho(() => agente.defeito({ ...g.a, tentou: [g.a.tentou, `Conserto feito sem sucesso: ${g.titulo} (${feitos})`].filter(Boolean).join('. ') })); }); }
+  });
+  // ---------- cores (opcionais): a escolha vale para todos os modelos que tiverem
+  let querCor = false; try { querCor = localStorage.getItem('lc-cores') === 'sim'; } catch (e) { /* sem armazenamento */ }
+  const colorir = () => { const tem = !!m?.temCores, b = $('cores'); v.cores(querCor && tem); pintar(); b.hidden = !tem && !agente; b.setAttribute('aria-pressed', querCor && tem); };
+  const cores = sim => { querCor = sim; try { localStorage.setItem('lc-cores', sim ? 'sim' : 'nao'); } catch (e) { /* sem armazenamento */ } colorir(); };
+  $('cores').addEventListener('click', async () => {
+    const o = m, b = $('cores'); if (o.temCores) return cores(!querCor); if (!agente || construindo) return;
+    b.disabled = true; b.textContent = 'Colorindo';
+    try { if (!await agente.cores(o)) throw { code: 'vazio' }; if (o === m) { cores(true); if (idAtual) salvar(); } }
+    catch (e) { if (e?.code !== 'cancelled') passo('Escolhendo as cores').erro('Não consegui escolher as cores agora. Tente de novo em Cores'); }
+    finally { b.disabled = false; b.textContent = 'Cores'; }
   });
   const consertavel = () => !!agente && m && !['corpo', 'natureza', 'espaco'].includes(m.cabeca.categoria || EX.find(x => x.id === publico)?.cat);
   $('consertar').addEventListener('click', () => { if (construindo || !agente) return; const o = m; aba('conversa'); eu(`Consertar: ${o.cabeca.nome}`); trabalhar(() => agente.sozinho(() => agente.queixa(o.cabeca.nome))); });
@@ -115,7 +128,7 @@
     const o = new Modelo(v); o.aplicar({ t: 'modelo', ...spec.cabeca }); for (const p of spec.pecas || []) o.aplicar({ t: 'peca', ...p }); o.aula = spec.aula; o.relacoes = spec.relacoes; return o;
   };
   const abrir = (spec, id = null, pub = null) => {
-    aula.sai(true); elos.fecha(true); guia.fecha(); m = montar(spec); if (RELACOES[pub]) m.relacoes = RELACOES[pub]; idAtual = id; publico = pub; pai = id && caixa.l.get(id)?.pai || null; sobreQue(null); anda = false; tempo = 0; sel = null; historico.length = 0;
+    aula.sai(true); elos.fecha(true); guia.fecha(); m = montar(spec); if (RELACOES[pub]) m.relacoes = RELACOES[pub]; for (const i in CORES[pub] || {}) m.aplicar({ t: 'cor', id: i, cor: CORES[pub][i] }); idAtual = id; publico = pub; pai = id && caixa.l.get(id)?.pai || null; sobreQue(null); anda = false; tempo = 0; sel = null; historico.length = 0;
     Object.assign(at, { e: 0, c: m.temCorte ? 1 : 0 }); Object.assign(alvo, at); m.pose(at); elos.zera(); listar(); inicio(); v.jump(); bib.mudou(pub); botaoEletronica();
   };
   // modelos que vêm com o app; as peças entram na busca da biblioteca
@@ -141,7 +154,7 @@
       const db = await window.claude?.use?.('db'), user = db && await claude.use('user'); bib.liga(db, user).catch(e => console.warn('biblioteca', e));
       const id = user && await user.id(); if (!id) return;
       this.col = db.collection('data/users/' + id); this.log = db.collection('data/users/' + id + '/lists/diagnostico').doc('d' + Date.now().toString(36));
-      this.and = db.collection('data/users/' + id + '/lists/andamento').doc('atual'); if (this.ras) this.rascunhoJa();
+      this.and = db.collection('data/users/' + id + '/lists/andamento').doc('atual'); this.tem = db.collection('data/users/' + id + '/lists/tempos').doc('atual'); this.tem.get().then(d => { if (d.exists) prazo.junta(JSON.parse(d.data().dados)); }).catch(() => {}); if (this.ras) this.rascunhoJa();
       this.col.onSnapshot(s => { this.l = new Map(s.docs.map(d => [d.id, { id: d.id, ...d.data() }])); this.mostra(); }, () => {});
     },
     // motivo das falhas, só na área particular da pessoa
@@ -174,9 +187,10 @@
     lista() { return [...this.l.values()].sort((a, b) => (b.quando || 0) - (a.quando || 0)); },
     mostra() { bib.desenha(); bib.cabecalho(); botaoEletronica(); }
   };
+  const prazo = new Prazo(t => { caixa.tem?.set({ quando: Date.now(), dados: JSON.stringify(t) }).catch(() => {}); });
   // foto pequena do modelo em corte, sempre em papel claro
   const miniatura = () => {
-    const g = { ...v.c }, s = sel; sel = null; realce(); m.pose({ e: 0, c: m.temCorte ? 1 : 0 });
+    const g = { ...v.c }, s = sel; sel = null; realce(); v.cores(false); m.pose({ e: 0, c: m.temCorte ? 1 : 0 });
     v.palette({ uPaper: '#fbfbf9', uInk: '#2a2b2c', uLit: '#ffffff', uShade: '#c9c9c2', uAccent: '#dc2f36' });
     const pts = m.cantos(0), W = 360, H = 240, k = document.createElement('canvas'), x = k.getContext('2d'); k.width = W; k.height = H; x.fillStyle = '#fbfbf9'; x.fillRect(0, 0, W, H);
     if (pts.length) {
@@ -185,7 +199,7 @@
       const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), w = Math.max(x1 - x0, (y1 - y0) * W / H) * 1.1, h = w * H / W;
       x.imageSmoothingQuality = 'high'; x.drawImage(v.canvas, ((x0 + x1 - w) / 2) * f, ((y0 + y1 - h) / 2) * f, w * f, h * f, 0, 0, W, H);
     }
-    sel = s; Object.assign(v.c, g); pintar(); m.pose(at); realce(); v.dirty = true;
+    sel = s; Object.assign(v.c, g); pintar(); colorir(); m.pose(at); realce(); v.dirty = true;
     return k.toDataURL('image/jpeg', .8);
   };
   const abrirMeu = x => {
@@ -309,7 +323,8 @@
       const c = poe(el('div', 'laudo')), tec = g.quem === 'tecnico'; c.append(el('h3', '', g.titulo), el('p', 'certeza', [tec ? 'Serviço para um técnico' : { facil: 'Fácil', medio: 'Exige atenção', dificil: 'Difícil' }[g.nivel], g.tempo].filter(Boolean).join(' · ')), el('p', '', g.resumo), ...Conserto.aviso(g.riscos).map(t => el('p', 'seguro', t)));
       for (const [t, l] of [['Ferramentas', g.ferramentas], ['Peças e materiais', g.materiais]]) if (l.length) { const p = el('p'); p.append(el('strong', '', t + ': '), l.join(', ')); c.append(p); }
       if (tec) { const l = el('ol'); l.append(...g.passos.map(p => { const li = el('li'); li.append(el('strong', '', p.titulo), el('p', '', p.texto)); return li; })); c.append(el('p', 'pergunta', 'O que fazer até lá'), l); }
-      else { const b = el('button', 'acao', `Começar os ${g.passos.length} passos`); b.type = 'button'; b.onclick = () => { guia.abre(g); b.textContent = 'Voltar aos passos'; }; c.append(b); }
+      else { const d = el('div', 'dois'), b = el('button', 'acao', g.passos.length === 1 ? 'Ver o passo' : `Fazer os ${g.passos.length} passos`); b.type = 'button'; b.onclick = () => { guia.abre(g); b.textContent = 'Voltar aos passos'; };
+        if (g.noModelo) { const a = el('button', 'acao cheia', 'Assistir ao conserto'); a.type = 'button'; a.onclick = () => guia.abre(g, true); d.append(a); } d.append(b); c.append(d); }
       if (g.trocar) c.append(el('p', '', g.trocar)); c.scrollIntoView({ block: 'start' });
     },
     volta: voltar, sinais: () => ({ telaAcesa: vigilia }),
@@ -338,7 +353,9 @@
     pronto(manter) { if (!manter) inicio(); else { m.pose(at); listar(); enquadrar(); realce(); sincroniza(); } },
     guardar(s) { historico.push(s); if (historico.length > 20) historico.shift(); sincroniza(); },
     relacao(de, em) { const i = elos.lista.findIndex(r => r.de === de && r.em === em); if (i >= 0) { elos.pausa(true); elos.mostra(i); } else if (parte(de)) { if (sel !== de) escolher(de, true); } },
-    relacionar: o => relacionar(o),
+    relacionar: o => relacionar(o), cores: sim => cores(sim),
+    // previsão de tempo: a criação inteira, ou uma etapa avulsa
+    prazo: { criacao: fundo => prazo.abre(fundo ? 'detalhes' : 'normal'), tarefa(k) { if (prazo.k || !construindo || !prazo.conhece(k)) return false; prazo.abre(k); return true; }, andou: (a, b) => prazo.andou(a, b), fim: ok => prazo.fecha(ok) },
     restaurar(s) { elos.fecha(true); guia.fecha(); m = montar(s); if (sel && !parte(sel)) { sel = null; $('ficha').hidden = true; } m.pose(at); listar(); enquadrar(); realce(); sincroniza(); },
     vista(a) {
       const n = (x, d) => Number.isFinite(+x) && x !== null && x !== '' ? +x : d;
@@ -347,16 +364,17 @@
       if ('separar' in a) alvo.e = Math.min(1, Math.max(0, n(a.separar, alvo.e * 100) / 100));
       if ('yaw' in a || 'pitch' in a) angulo(n(a.yaw, v.w.yaw / D) * D, n(a.pitch, v.w.pitch / D) * D);
       if ('funcionar' in a && m.temMov) anda = !!a.funcionar;
+      if ('cores' in a) { if (m.temCores || !a.cores) cores(!!a.cores); else setTimeout(() => $('cores').click()); }
       sincroniza(); enquadrar();
     },
     async fotos() {          // quatro vistas do desenho, para a IA conferir
-      const g = { ...v.c }, s = sel, { yaw, pitch } = m.vista, l = [], c1 = m.temCorte ? 1 : 0; sel = null; realce();
+      const g = { ...v.c }, s = sel, { yaw, pitch } = m.vista, l = [], c1 = m.temCorte ? 1 : 0; sel = null; realce(); v.cores(false);
       for (const [e, c, y, p] of [[0, 0, yaw, pitch], [0, c1, yaw, pitch], [1, c1, yaw, pitch], [0, 0, yaw + 2.6, .35]]) {
         m.pose({ e, c }); Object.assign(v.c, caber(m.cantos(e), y, p, .92)); v.draw();
         const k = document.createElement('canvas'), f = Math.min(1, 1100 / Math.max(v.canvas.width, v.canvas.height)); k.width = v.canvas.width * f; k.height = v.canvas.height * f;
         k.getContext('2d').drawImage(v.canvas, 0, 0, k.width, k.height); l.push(new Promise(r => k.toBlob(r, 'image/png')));
       }
-      sel = s; Object.assign(v.c, g); m.pose(at); realce(); v.draw();
+      sel = s; Object.assign(v.c, g); colorir(); m.pose(at); realce(); v.draw();
       return (await Promise.all(l)).filter(Boolean);
     }
   };
@@ -445,7 +463,7 @@
       if (m && !m.fixo && !m.partes.length) abrir(EX[2].spec, null, EX[2].id);
     }
     if (fala && fala.classList.contains('espera')) fala.remove();
-    fala = null; construindo = false; $('enviar').textContent = 'Enviar'; $('aulaAbre').disabled = $('eletronica').disabled = false; dormir(); botaoEletronica(); elos.botao();
+    prazo.fecha(); fala = null; construindo = false; $('enviar').textContent = 'Enviar'; $('aulaAbre').disabled = $('eletronica').disabled = false; dormir(); botaoEletronica(); elos.botao();
     if (depois) { const f = depois; depois = null; f(); }
   };
   $('form').addEventListener('submit', e => { e.preventDefault(); if (construindo) { agente.parar(); return; } const t = $('msg').value.trim(), fs = fotos; if (!(t || fs.length) || !agente) return; const s = assunto; $('msg').value = ''; fotos = []; mostraFotos(); aviso(''); sobreQue(null); enviar(s && t ? `Sobre a peça ${s.nome}: ${t}` : t, fs); });
@@ -474,7 +492,7 @@
     const sample = await window.claude?.use?.('sample'); if (!sample) return semIA();
     const lim = await sample.limits().catch(() => ({})); agente = new Agente(sample, lim, tela); agente.dossie = dossieEspera;
     maxFotos = Math.min(4, lim.images?.maxCount || 0); $('foto').hidden = $('verFoto').hidden = !maxFotos;
-    botaoEletronica(); elos.botao(); guardados.then(ofereceContinuar).catch(e => console.warn('andamento', e));
+    botaoEletronica(); elos.botao(); colorir(); guardados.then(ofereceContinuar).catch(e => console.warn('andamento', e));
   })().catch(semIA);
 
   // ---------- quadro a quadro
@@ -497,7 +515,7 @@
   const quadro = (agora, forca) => {
     const dt = Math.min(.05, (agora - ant) / 1000), k = calmo ? 1 : 1 - Math.exp(-dt * 6); ant = agora; let mexe = false;
     for (const i in at) { const d = alvo[i] - at[i]; if (d) { at[i] = Math.abs(d) > .0008 ? at[i] + d * k : alvo[i]; mexe = true; } }
-    if (m.andaFora?.(k)) mexe = true; if (mexe) m.pose(at);
+    if (guia.quadro(dt)) mexe = true; if (m.andaFora?.(k)) mexe = true; if (mexe) m.pose(at);
     if (anda) { tempo += dt; m.animar(tempo); }
     if (calmo) Object.assign(v.c, v.w);
     const move = v.step(dt); if (move) v.dirty = true;

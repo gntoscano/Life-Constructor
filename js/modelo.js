@@ -5,6 +5,8 @@
   const txt = (x, n) => String(x ?? '').trim().slice(0, n);
   const slug = x => txt(x, 60).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
+  const cor = x => /^#[0-9a-f]{6}$/i.test(x) ? x : null;
+
   class Modelo {
     static slug(x) { return slug(x); }
     constructor(v) { this.v = v; v.clear(); this.cabeca = {}; this.pecas = new Map(); this.erros = []; this.e = 0; this.c = 0; this.t = 0; this.eixoCorte(); }
@@ -12,6 +14,7 @@
     get partes() { return [...this.pecas.values()].map(p => p.ficha); }
     get temCorte() { return this.partes.some(p => p.casca); }
     get temMov() { return [...this.pecas.values()].some(p => p.movs.length); }
+    get temCores() { return [...this.pecas.values()].some(p => cor(p.dados.cor) || p.dados.formas?.some(f => cor(f.cor))); }
     get vista() { const a = this.cabeca.vista || {}; return { yaw: num(a.yaw, 32) * D, pitch: num(a.pitch, 18, -80, 80) * D }; }
     eixoCorte() { const k = this.cabeca.corte || {}; this.n = eixo(k.eixo, 'z'); this.d0 = num(k.pos, 0); }
 
@@ -20,13 +23,12 @@
       if (!o || typeof o !== 'object') return null;
       if (o.t === 'modelo') { const { t, ...r } = o; this.cabeca = { ...this.cabeca, ...r }; this.eixoCorte(); this.medir(); return 'modelo'; }
       if (o.t === 'remover') { const p = this.pecas.get(slug(o.id)); if (!p) return null; this.tirar(p); this.pecas.delete(slug(o.id)); this.medir(); return 'remover'; }
+      if (o.t === 'cor') { const p = this.pecas.get(slug(o.id)); if (!p || !cor(o.cor)) return null; p.dados.cor = o.cor; for (const f of p.dados.formas || []) delete f.cor; for (const m of p.malhas) m.userData.propria = false; this.v.pinta(p.ficha.id, o.cor); return 'cor'; }
       if (o.t === 'peca') return this.peca(o) ? 'peca' : null;
       return null;
     }
     tirar(p) {
-      const v = this.v; v.root.remove(p.grupo);
-      v.meshes = v.meshes.filter(m => { if (m.userData.part !== p.ficha.id) return true; m.geometry.dispose(); m.userData.C.dispose(); m.userData.G.dispose(); return false; });
-      v.meshes.forEach((m, i) => { m.userData.own.uId.value = i + 1; });
+      this.v.root.remove(p.grupo); this.v.tira(p.ficha.id);
     }
     peca(o) {
       const id = slug(o.id || o.nome); if (!id) return false;
@@ -35,7 +37,7 @@
       const r = V(o.rot).multiplyScalar(D), M = new T.Matrix4().compose(V(o.pos), new T.Quaternion().setFromEuler(new T.Euler(r.x, r.y, r.z)), new T.Vector3(1, 1, 1));
       const geos = [];
       for (const f of (Array.isArray(o.formas) ? o.formas : []).slice(0, 60)) {
-        try { geos.push([Formas.fazer(f, M), num(f.tom, num(o.tom, 1), .45, 1.15), !!(f.vidro ?? o.vidro)]); }
+        try { geos.push([Formas.fazer(f, M), num(f.tom, num(o.tom, 1), .45, 1.15), !!(f.vidro ?? o.vidro), cor(f.cor)]); }
         catch (e) { this.erros.push(`${id}: ${e.message}`); }
       }
       if (!geos.length) { this.erros.push(`${id}: nenhuma forma válida`); return false; }
@@ -43,11 +45,11 @@
       const grupo = new T.Group(), dentro = new T.Group(); grupo.add(dentro); this.v.root.add(grupo);
       const p = { dados, ficha, grupo, dentro, malhas: [], corte: ficha.casca ? { grupo, n: this.n, d: 0, on: false } : null, sep: o.sep ? V(o.sep) : null, caixa: new T.Box3(),
         movs: (Array.isArray(o.mov) ? o.mov : o.mov ? [o.mov] : []).slice(0, 5).map(m => ({ tipo: m.tipo, eixo: eixo(m.eixo, 'y'), pivo: V(m.pivo), amp: num(m.amp, 0), vel: num(m.vel, .5, -8, 8), fase: num(m.fase, 0), dur: num(m.dur, .3, .02, 1) })) };
-      for (const [g, tone, vidro] of geos) { p.malhas.push(this.v.add(g, id, dentro, { tone, vidro, corte: p.corte })); g.computeBoundingBox(); p.caixa.union(g.boundingBox); }
+      for (const [g, tone, vidro, propria] of geos) { const a = this.v.add(g, id, dentro, { tone, vidro, corte: p.corte, cor: propria || cor(o.cor) }); a.userData.propria = !!propria; p.malhas.push(a); g.computeBoundingBox(); p.caixa.union(g.boundingBox); }
       if (p.corte) {            // face do corte desta peça
         const ordem = 10 + 2 * (this.ordem = (this.ordem || 0) + 1), malhas = [...p.malhas];
         p.contas = malhas.flatMap(m => this.v.contar(m, ordem));
-        p.face = this.v.add(new T.PlaneGeometry(2, 2), id, grupo, { face: true }); p.face.renderOrder = ordem + 1; p.malhas.push(p.face);
+        p.face = this.v.add(new T.PlaneGeometry(2, 2), id, grupo, { face: true, cor: cor(o.cor) }); p.face.renderOrder = ordem + 1; p.malhas.push(p.face);
       }
       this.pecas.set(id, p);
       p.amostra = []; for (const [g] of geos) { const a = g.attributes.position, k = Math.max(1, Math.floor(a.count / 60)); for (let i = 0; i < a.count; i += k) p.amostra.push(new T.Vector3().fromBufferAttribute(a, i)); }
@@ -123,7 +125,8 @@
       const b = this.caixa, n = this.n;
       const max = [0, 1, 2].reduce((s, i) => s + n.getComponent(i) * (n.getComponent(i) > 0 ? b.max : b.min).getComponent(i), 0);
       for (const p of this.pecas.values()) {
-        const k = Math.max(e, this.fora?.get(p.ficha.id)?.at || 0); if (k > 0) p.grupo.position.copy(p.vetor).multiplyScalar(k); else p.grupo.position.set(0, 0, 0);
+        const f = this.fora?.get(p.ficha.id), k = f?.at || 0; if (k > e) p.grupo.position.copy(this.saida(p)).multiplyScalar(k); else if (e > 0) p.grupo.position.copy(p.vetor).multiplyScalar(e); else p.grupo.position.set(0, 0, 0);
+        p.grupo.quaternion.identity(); if (f?.giro) { const c = p.caixa.getCenter(new T.Vector3()); p.grupo.quaternion.setFromAxisAngle(f.eixo, f.giro); p.grupo.position.add(c).sub(c.clone().applyQuaternion(p.grupo.quaternion)); }
         if (p.corte) { p.corte.n = n; p.corte.on = c > .005; p.corte.d = max + (this.d0 - max) * c;
           for (const m of p.contas) m.visible = p.corte.on;
           const L = b.getSize(new T.Vector3()).length() * 1.2;
@@ -148,8 +151,10 @@
       this.v.dirty = true;
     }
     // peças tiradas uma a uma (conserto): cada uma vai e volta sozinha, sem separar o resto
-    tira(ids) { this.fora ||= new Map(); for (const [, f] of this.fora) f.alvo = 0; for (const id of ids || []) if (this.pecas.has(id)) { const f = this.fora.get(id) || { at: 0 }; f.alvo = 1; this.fora.set(id, f); } this.v.dirty = true; }
-    andaFora(k) { let mexe = false; for (const [id, f] of this.fora || []) { if (f.at === f.alvo) { if (!f.alvo) this.fora.delete(id); continue; } f.at = Math.abs(f.alvo - f.at) > .002 ? f.at + (f.alvo - f.at) * k : f.alvo; mexe = true; } return mexe; }
+    tira(ids) { this.foraJa = ids; this.fora ||= new Map(); for (const [, f] of this.fora) f.alvo = 0; for (const id of ids || []) if (this.pecas.has(id)) { const f = this.fora.get(id) || { at: 0 }; f.alvo = 1; this.fora.set(id, f); } this.v.dirty = true; }
+    // a peça que na vista separada fica parada também precisa sair, se for a do conserto
+    saida(p) { if (!p.vetor) this.separar(); const L = this.caixa.getSize(new T.Vector3()).length(); return p.vetor.length() > .03 * L ? p.vetor : p.saida ||= new T.Vector3(0, .35 * L, 0); }
+    andaFora(k) { let mexe = false; for (const [id, f] of this.fora || []) { if (f.preso) continue; if (f.at === f.alvo) { if (!f.alvo) this.fora.delete(id); continue; } f.at = Math.abs(f.alvo - f.at) > .002 ? f.at + (f.alvo - f.at) * k : f.alvo; mexe = true; } return mexe; }
     // deixa à vista só estas peças; sem lista, todas
     so(ids) { for (const [id, p] of this.pecas) p.grupo.visible = !ids || ids.has(id); this.v.dirty = true; }
     // ponto da peça mais perto do centro dela, para as setas
@@ -159,10 +164,10 @@
       return this.noMundo(id, p.nucleo);
     }
     // cantos (no mundo) do que precisa caber na tela
-    cantos(e, id) {
-      const o = []; if (!this.caixa) return o; if (e > 0 || this.fora?.size) this.separar();
+    cantos(e, id, vai) {
+      const o = [], alvo = p => vai ?? (this.fora?.get(p.ficha.id)?.alvo || 0); if (!this.caixa) return o; if (e > 0 || this.fora?.size) this.separar();
       for (const p of id && this.pecas.get(id) ? [this.pecas.get(id)] : this.pecas.values())
-        for (let i = 0; i < 8; i++) o.push(new T.Vector3(i & 1 ? p.caixa.max.x : p.caixa.min.x, i & 2 ? p.caixa.max.y : p.caixa.min.y, i & 4 ? p.caixa.max.z : p.caixa.min.z).addScaledVector(p.vetor || ZERO, Math.max(e, this.fora?.get(p.ficha.id)?.alvo || 0)).applyMatrix4(this.v.root.matrixWorld));
+        for (let i = 0; i < 8; i++) o.push(new T.Vector3(i & 1 ? p.caixa.max.x : p.caixa.min.x, i & 2 ? p.caixa.max.y : p.caixa.min.y, i & 4 ? p.caixa.max.z : p.caixa.min.z).addScaledVector(...(alvo(p) > e ? [this.saida(p), alvo(p)] : [p.vetor || ZERO, e])).applyMatrix4(this.v.root.matrixWorld));
       return o;
     }
     // pontos da peça fora da parte cortada, do mais voltado para quem olha ao menos; devolve [local, mundo]
@@ -183,6 +188,7 @@
       this.vista = { yaw: .42, pitch: .3 }; this.pose({ e: 0, c: 0 });
     }
     get spec() { return { fixo: 'sputnik' }; }
+    aplicar(o) { if (o.t !== 'cor') return null; this.temCores = true; this.v.pinta(o.id, o.cor); return 'cor'; }
     pose(a) { this.o.pose({ e: a.e, c: a.c, a: 1 }); }
     animar(t) { this.o.girar(t * 9); }
     cantos(e, id) {

@@ -18,7 +18,7 @@
       this.mudou();
     }
     // no celular, quem liga o som é um botão do próprio claude.ai, posto no lugar do nosso
-    async botao(mostra) { if (!this.tts?.soundButton) return; try { this.dela = await this.tts.soundButton(mostra ? this.slot : null) && mostra; } catch (e) { this.dela = false; } this.mudou(); }
+    async botao(mostra, onde = this.slot) { if (!this.tts?.soundButton) return; try { this.dela = await this.tts.soundButton(mostra ? onde : null) && mostra; } catch (e) { this.dela = false; } this.mudou(); }
     get existe() { return !this.negada && !!(this.tts || (this.nav && !this.navRuim)); }
     get fala() { return this.existe && (this.dela ? !!this.som : this.ligada); }
     alterna() { this.ligada = !this.ligada; try { localStorage.setItem('lc-voz', this.ligada ? 'sim' : 'nao'); } catch (e) { /* sem armazenamento */ } }
