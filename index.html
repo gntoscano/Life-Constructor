@@ -37,17 +37,26 @@
     <button id="eSo" type="button" aria-pressed="false">Ver só estas peças</button>
     <div id="ePe"><button id="eVoltar" type="button">Voltar</button><button id="ePausa" type="button">Pausar</button><button id="eAvancar" type="button">Avançar</button></div>
   </section>
+  <section id="guia" hidden aria-label="Conserto passo a passo">
+    <button id="gFechar" type="button" aria-label="Fechar">×</button>
+    <div aria-live="polite"><p id="gOnde"></p><div id="gTrilho"><div id="gBarra"></div></div><h2 id="gTit"></h2><p id="gTxt"></p><p id="gCuidado" class="seguro"></p></div>
+    <button id="gAjuda" type="button">Travei aqui</button>
+    <div id="gPe"><button id="gVoltar" type="button">Voltar</button><button id="gAvancar" type="button">Feito</button></div>
+  </section>
   <p id="chegando" role="status" hidden></p>
   <div id="semgl">Este navegador não conseguiu abrir o desenho em 3D. Tente em outro, com a aceleração gráfica ligada.</div>
 </main>
 <div id="controles">
   <label for="corte" id="lCorte">Corte <input id="corte" type="range" min="0" max="100" value="100"></label>
   <label for="separar">Separar <input id="separar" type="range" min="0" max="100" value="0"></label>
-  <button id="funcionar" type="button" aria-pressed="false">Funcionar</button>
-  <button id="inicio" type="button">Início</button>
+  <div id="botoes">
   <button id="comoFunciona" type="button" aria-pressed="false">Como funciona</button>
   <button id="aulaAbre" type="button">Aula</button>
+  <button id="consertar" type="button">Consertar</button>
   <button id="eletronica" type="button">Eletrônica</button>
+  <button id="funcionar" type="button" aria-pressed="false">Funcionar</button>
+  <button id="inicio" type="button">Início</button>
+  </div>
 </div>
 <aside>
   <div role="tablist" id="abas">
@@ -58,7 +67,7 @@
     <div id="falas" aria-live="polite">
       <div id="boasvindas">
         <h2>O que vamos construir?</h2>
-        <p>Digite um objeto ou envie uma foto dele. Eu pesquiso, modelo em 3D e explico cada peça. Com a foto de uma placa eletrônica, marco os componentes e ajudo a achar o defeito.</p>
+        <p>Digite um objeto ou envie uma foto dele. Eu pesquiso, modelo em 3D e explico cada peça. Com a foto de uma placa eletrônica, marco os componentes e ajudo a achar o defeito. Se algo quebrou, conte o que acontece e eu mostro como consertar.</p>
         <button id="verFoto" type="button" hidden>Tirar ou enviar uma foto</button>
         <div id="sugestoes"></div>
         <button id="verBiblioteca" type="button">Ver modelos prontos na biblioteca</button>
@@ -134,6 +143,7 @@
 <script src="js/placa.js"></script>
 <script src="js/relacoes.js"></script>
 <script src="js/elos.js"></script>
+<script src="js/conserto.js"></script>
 <script src="js/sputnik.js"></script>
 <script src="js/aulas.js"></script>
 <script src="js/aula.js"></script>

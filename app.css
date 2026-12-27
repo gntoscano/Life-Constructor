@@ -136,3 +136,11 @@ input[type=search]:focus,input[type=text]:focus{border-color:var(--traco);outlin
 .fiosFoto{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.fiosFoto path{fill:none}.fiosFoto .fio{stroke:#fff;stroke-width:6}.fiosFoto .corre{stroke:#dc2f36;stroke-width:2.6;stroke-dasharray:9 5;animation:corre .7s linear infinite}.fiosFoto .ponta{fill:#dc2f36;stroke:#fff;stroke-width:1.5}
 .passosPe{display:flex;gap:8px;margin-top:10px}.passosPe button{flex:1;border:1px solid var(--fio);border-radius:4px}.legenda .porque{color:var(--fraco)}
 @media(prefers-reduced-motion:reduce){.fiosFoto .corre{animation:none}}
+#botoes{display:flex;flex-wrap:wrap;gap:4px 8px}
+#guia{position:absolute;left:16px;bottom:16px;width:min(400px,calc(100% - 32px));max-height:calc(100% - 80px);overflow:auto;padding:12px 16px;background:var(--papel);border:1px solid var(--fio);border-radius:4px}
+#gFechar{position:absolute;right:0;top:0;width:44px;padding:0;font-size:24px;line-height:1;color:var(--fraco)}#gOnde{font:400 14px/1.4 var(--mono);color:var(--fraco)}#gTrilho{height:2px;background:var(--fio);margin:8px 36px 10px 0}#gBarra{height:2px;background:var(--acento);transition:width .3s}
+#gTit{font-size:20px;line-height:1.25;font-weight:600}#gTxt{margin-top:6px;font-size:17px;line-height:1.45}#gCuidado{margin-top:10px;border-left:3px solid var(--acento);padding-left:10px;font-size:15px}
+#gAjuda{padding:0;font-size:15px;text-decoration:underline;text-underline-offset:3px;margin-top:4px}#gPe{display:flex;gap:8px;margin-top:4px}#gPe button{flex:1;border:1px solid var(--fio);border-radius:4px}#gPe #gAvancar{background:var(--acento);border-color:var(--acento);color:light-dark(#fff,#1b0d0e);font-weight:600}
+.laudo .acao{margin-top:12px}.laudo li .conserta{font-weight:600;color:var(--acento)}
+@media(max-width:820px){aside #guia{inset:0;width:auto;max-height:none;border:0;border-radius:0;z-index:2;display:flex;flex-direction:column}aside #gAjuda{align-self:flex-start}aside #gPe{margin-top:auto;padding-top:8px;position:sticky;bottom:0;background:var(--papel)}
+  #botoes{flex:1 1 100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px}#botoes::-webkit-scrollbar{display:none}#controles #botoes button{flex:0 0 auto;padding:0 11px}}

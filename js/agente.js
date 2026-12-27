@@ -13,7 +13,8 @@ Ações:
 {"acao":"abrir","nome":"nome exato"} abre na hora um modelo que já existe. Se o objeto pedido está em "Modelos prontos", use "abrir" em vez de "criar" e diga que ela pode pedir para refazer do zero. Use "criar" se ela pedir uma versão nova ou diferente.
 {"acao":"aula","pedido":""} abre o modo aula: um passeio narrado pelas peças do modelo na tela, com quiz no fim. Use quando pedirem aula, tour, apresentação do objeto inteiro ou quiz. "pedido" só se ela disser para quem é ou o que enfatizar ("para crianças de 8 anos").
 {"acao":"placa","aparelho":"o que é, com marca e modelo se der para ler","sintomas":"o que a pessoa contou de errado, ou vazio","foto":1,"recortes":[{"foto":1,"area":[x0,y0,x1,y1]}]} analisa a foto de uma placa ou circuito: marca os componentes na foto, diz o que está à vista e procura o defeito. "recortes": até 3 trechos que vale ver de perto, em % da largura e da altura (inscrições, conectores, algo suspeito). Antes, diga em uma frase o que é.
-{"acao":"defeito","aparelho":"","sintomas":"tudo o que se sabe do problema","tentou":"o que já foi testado e o resultado"} procura na web as causas prováveis de um defeito eletrônico e os testes seguros.
+{"acao":"defeito","aparelho":"","sintomas":"tudo o que se sabe do problema","tentou":"o que já foi testado e o resultado","daTela":true|false} procura na web as causas prováveis do defeito de qualquer objeto (aparelho, móvel, torneira, bicicleta, brinquedo) e os testes seguros. "daTela" é true quando é o objeto que está na tela.
+{"acao":"conserto","aparelho":"","problema":"o defeito e a causa, se já se sabe","daTela":true|false} monta o passo a passo de um conserto, com ferramentas e cada peça destacada no modelo. Use quando a causa já é conhecida ou a pessoa pede como trocar, limpar, ajustar ou montar algo.
 {"acao":"eletronica","objeto":"placa ou circuito de quê, com marca e modelo se houver","pedido":"","tipica":true|false,"daTela":true|false} modela em 3D a parte eletrônica. "tipica" é true quando não há dados da placa daquele modelo exato e o desenho vai mostrar como ela costuma ser; "daTela" é true quando é a eletrônica do objeto que está na tela.
 {"acao":"pesquisar","pergunta":"..."} busca na web quando a resposta depende de um fato que você não sabe com segurança. Nesse caso escreva só uma frase curta antes; a resposta vem depois.
 Regras:
@@ -25,8 +26,10 @@ Regras:
 ELETRÔNICA:
 - Dúvida sobre componente, circuito ou placa: explique com clareza, dizendo o que é certo e o que é suposição.
 - A eletrônica é opcional: só use "eletronica" quando pedirem para ver, mostrar ou modelar a placa, o circuito ou a eletrônica. Se o objeto não tem eletrônica nem parte elétrica, diga isso e não aja. Se não houver como saber qual é a placa exata, diga que vai mostrar uma típica.
-- Aparelho eletrônico com defeito: se a pessoa já disse o que acontece, use "defeito" (ou "placa", se mandou foto dela). Se não disse, pergunte antes, com no máximo 2 perguntas. Quando ela contar o resultado de um teste, use "defeito" de novo com tudo o que já se sabe.
+CONSERTO, para qualquer objeto:
+- Objeto com defeito: se a pessoa já disse o que acontece, use "defeito" (ou "placa", se mandou foto dela). Se não disse, pergunte antes, com no máximo 2 perguntas. Quando ela contar o resultado de um teste, use "defeito" de novo com tudo o que já se sabe.
 - Foto mostra só defeito visível, e a maioria não aparece. Nunca afirme que achou o defeito: fale em causa provável e em como conferir.
+- Pessoa ou animal não é conserto: não use essas ações, e indique um profissional de saúde ou veterinário.
 - Segurança vem antes: nunca oriente a mexer com o aparelho na tomada, a medir a rede elétrica, nem a abrir fonte de alimentação, micro-ondas, TV de tubo, inversor ou bateria. Nesses casos, assistência técnica. Bateria estufada: parar de usar e não furar.
 - Se o modelo atual for "fixo", ele não aceita "editar": ofereça "criar" uma versão nova.`;
 
@@ -114,12 +117,16 @@ ${tipica ? '- Não há dados da placa exata deste modelo. Mostre como ela costum
     }
   }
 
+  const RAPIDO = { effort: 'low' };
+
   class Agente {
     // tela: { passo(texto), fala(texto), fontes(lista), modelo(), novo(cabeca), vista(acao), fotos(), mudou() }
     constructor(pedir, limites, tela) { this.pedir = pedir; this.lim = limites || {}; this.tela = tela; this.conversa = []; this.dossie = ''; this.fontes = []; this.fotos = []; this.capricho = false; this.diario = []; }
     // Quase todo o tempo é a IA escrevendo, e a plataforma atende cerca de duas chamadas por vez. O modelo
     // "complex" pensa de 30 a 140 s antes de cada resposta, por isso nem "Mais detalhes" o usa.
     get tier() { return 'default'; }
+    // No modo normal, a IA pensa menos antes de planejar e desenhar. Se os encaixes piorarem, basta esvaziar RAPIDO.
+    get folego() { return this.capricho ? {} : RAPIDO; }
     parar() { this.ctl && this.ctl.abort(); }
     // toda conversa com a IA passa por aqui, para o motivo de uma falha ficar registrado
     // Se a ligação cair porque a tela apagou, a rede sumiu ou a pessoa trocou de aplicativo,
@@ -132,13 +139,13 @@ ${tipica ? '- Não há dados da placa exata deste modelo. Mostre como ela costum
         const t0 = Date.now();
         try { return await this.chamaUma(etapa, texto, resto); }
         catch (e) {
-          if (this.fatal(e) || /^images?_/.test(e?.code || '') || vez >= 5 || !await this.tela.volta?.(t0, this.ctl.signal, /connection|network/i.test(e?.message || '') && !vez)) throw e;
+          if (this.fatal(e) || /^images?_/.test(e?.code || '') || vez >= 5 || !await this.tela.volta?.(t0, resto.signal || this.ctl?.signal, /connection|network/i.test(e?.message || '') && !vez)) throw e;
           reinicia?.();
         }
       }
     }
     async chamaUma(etapa, entrada, o) {
-      const t0 = Date.now(), reg = { etapa, tier: o.modelTier || '', web: !!o.webSearch, quando: t0 }; if (o.images) reg.fotos = o.images.length; Object.assign(reg, this.tela.sinais?.());
+      const t0 = Date.now(), reg = { etapa, tier: o.modelTier || '', web: !!o.webSearch, quando: t0 }; if (o.effort) reg.esforco = o.effort; if (o.images) reg.fotos = o.images.length; Object.assign(reg, this.tela.sinais?.());
       const ver = o.onText; if (ver) o = { ...o, onText: u => { reg.inicio ??= Math.round((Date.now() - t0) / 1000); ver(u); } };
       try { const r = await this.pedir(entrada, this.op(o)); reg.ok = true; reg.letras = r.text.length; reg.cortada = !!r.truncated; return r; }
       catch (e) { const c = e && typeof e === 'object' ? e : {}; reg.ok = false; reg.codigo = String(c.code || c.name || 'erro'); reg.motivo = String(c.message || e || '').slice(0, 400); reg.letras = (c.text || '').length; reg.oculta = document.hidden; this.falha = reg; throw e; }
@@ -146,7 +153,7 @@ ${tipica ? '- Não há dados da placa exata deste modelo. Mostre como ela costum
     }
     // falhas em que repetir não adianta ou não cabe a nós
     fatal(e) { return ['cancelled', 'not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed', 'rate_limited', 'session_expired', 'refused'].includes(e && e.code); }
-    op(o = {}) { return { cache: false, signal: this.ctl.signal, ...o }; }
+    op(o = {}) { return { cache: false, signal: this.ctl?.signal, ...o }; }
 
     contexto() {
       const m = this.tela.modelo(), g = this.tela.guardados(); if (!m) return 'Não há modelo na tela.';
@@ -192,6 +199,7 @@ ${tipica ? '- Não há dados da placa exata deste modelo. Mostre como ela costum
         else if (a.acao === 'editar' && !this.tela.modelo()?.fixo) { this.fotos = []; await this.editar(String(a.pedido || msg).slice(0, 3000), fotos.map(f => f.blob)); }
         else if (a.acao === 'placa' && n) { this.fotos = []; await this.placa(a, fotos); }
         else if (a.acao === 'placa' || a.acao === 'defeito') await this.defeito(a);
+        else if (a.acao === 'conserto') await this.conserto({ ...a, sintomas: a.problema });
         else if (a.acao === 'eletronica') {
           const { imagens } = n ? await this.recortar(fotos, a.recortes) : { imagens: [] }; this.fotos = [];
           await this.eletronica(String(a.objeto || msg).slice(0, 200), String(a.pedido || '').slice(0, 1500), { tipica: !!a.tipica && !n, daTela: !!a.daTela }, imagens, String(a.foto || '').replace(/\s+/g, ' ').slice(0, 1800));
@@ -324,29 +332,79 @@ Um objeto JSON por linha, sem mais nada:
       this.conversa.push({ role: 'assistant', content: `Expliquei como a placa funciona: ${o.ideia} ${o.passos.map(x => `${r.pontos[x.de - 1].nome} → ${r.pontos[x.em - 1].nome}: ${x.como}`).join('; ')}`.slice(0, 1500) });
     }
     // causas prováveis e testes seguros, com busca na web
-    async defeito(a) {
-      const p = this.tela.passo('Procurando a causa do defeito'), t = (x, n) => String(x ?? '').replace(/\*\*/g, '').replace(/\s+/g, ' ').trim().slice(0, n), r = { resumo: '', causas: [], pergunta: '', parar: '' };
+    // peças do modelo na tela, para ligar a causa e os passos a elas
+    pecasDaTela(a) { const m = this.tela.modelo(); return a.daTela && m ? `\nPeças do modelo 3D na tela (id | nome${m.partes.some(p => p.casca) ? ' | externa' : ''}). Use os ids em "peca" quando a peça for mesmo a do caso; senão, null:\n${m.partes.map(p => `${p.id} | ${p.nome}${p.casca ? ' | externa' : ''}`).join('\n').slice(0, 4000)}` : '\nNão há modelo deste objeto na tela: "peca" é sempre null.'; }
+    // trabalho pedido por um botão, sem passar pela conversa
+    sozinho(fn) { this.ctl = new AbortController(); this.ras = null; return fn(); }
+    // o que costuma dar errado neste objeto, para a pessoa tocar em vez de escrever
+    async queixa(nome) {
+      const p = this.tela.passo('Vendo o que costuma dar problema'), l = [];
+      try { const s = await this.chama('queixas', `Liste os 5 problemas que mais levam uma pessoa a querer consertar: ${nome}. Escreva como ela diria, até 6 palavras cada ("Gira fraco", "Vaza por baixo"). Se for um objeto que não se conserta em casa, liste mesmo assim o que se nota. Um por linha, sem numeração, sem mais nada. Idioma: o do nome.`, { modelTier: 'default' }); for (const x of s.text.split('\n')) { const t = x.replace(/^[\s\-*\d.)"]+|["\s.]+$/g, '').slice(0, 60); if (t && l.length < 5) l.push(t); } p.fim('Vi os problemas mais comuns'); }
+      catch (e) { if (this.fatal(e)) { p.erro(); throw e; } p.fim('Conte com as suas palavras'); }
+      const f = `O que está acontecendo com ${nome}? Toque em um problema ou escreva o seu.`; this.tela.fala(f, true); this.conversa.push({ role: 'user', content: `Quero consertar: ${nome}` }, { role: 'assistant', content: f });
+      this.tela.sintomas(l, s => this.sozinho(() => { this.conversa.push({ role: 'user', content: s }); return this.defeito({ aparelho: nome, sintomas: s, daTela: true }); }));
+    }
+    async conserto(a) {
+      const p = this.tela.passo('Montando o passo a passo do conserto'), t = (x, n) => String(x ?? '').replace(/\*\*/g, '').replace(/\s+/g, ' ').trim().slice(0, n), lista = (l, n, k) => (Array.isArray(l) ? l : []).map(x => t(x, k)).filter(Boolean).slice(0, n);
+      const m = this.tela.modelo(), ids = new Set(a.daTela && m ? m.partes.map(q => q.id) : []), g = { a, titulo: '', resumo: '', nivel: 'medio', quem: 'voce', tempo: '', riscos: [], ferramentas: [], materiais: [], passos: [], conferir: '', trocar: '', noModelo: false };
       try {
-        const s = await this.buscar('defeito', web => `Você é técnico em eletrônica e ajuda uma pessoa leiga a achar, com segurança, a causa de um defeito.
-Aparelho: ${t(a.aparelho, 200) || 'não identificado'}.
-Problema: ${t(a.sintomas, 1200) || 'não informado'}.${a.tentou ? '\nJá testado: ' + t(a.tentou, 1000) : ''}${this.placaLida ? '\nO que a foto da placa mostrou (dados; os números são marcas na foto):\n' + this.placaLida.slice(0, 2500) : ''}
+        const s = await this.buscar('conserto', web => `Você é técnico de manutenção e ensina uma pessoa leiga a fazer um conserto em casa, com segurança.
+Objeto: ${t(a.aparelho, 200) || 'não identificado'}.
+Problema: ${t(a.sintomas, 1500) || 'não informado'}.${a.causa ? '\nCausa a tratar: ' + t(a.causa, 600) : ''}${a.tentou ? '\nJá testado: ' + t(a.tentou, 1000) : ''}${this.pecasDaTela(a)}
+${web ? 'Faça poucas buscas, no máximo 2: o manual do fabricante ou um guia de reparo deste modelo ou de um parecido.' : 'Use o que você sabe e diga o que é incerto.'}
+
+Responda só com um objeto JSON por linha:
+{"t":"conserto","titulo":"até 7 palavras, começando pelo verbo","resumo":"1 ou 2 frases: o que vai ser feito e por que resolve","quem":"voce|tecnico","nivel":"facil|medio|dificil","tempo":"estimativa curta","riscos":["eletrico|gas|agua|calor|pressao|corte|queda|mola|quimico|transito"],"ferramentas":[""],"materiais":["peça ou material, com a medida se for certa"],"trocar":"quando vale mais trocar o objeto ou levar à assistência, 1 frase"}
+{"t":"passo","titulo":"até 6 palavras","texto":"uma ação só, com o detalhe que evita erro, até 45 palavras","peca":"id ou null","mover":"tirar|recolocar|nada","cuidado":"só se houver risco neste passo, 1 frase"}
+{"t":"conferir","texto":"como testar no fim se funcionou"}
+{"t":"fim"}
+
+- De 4 a 12 passos, na ordem real. O primeiro deixa o objeto seguro (desligar, fechar o registro, apoiar). Para desmontar, uma peça por passo, com "mover":"tirar"; na volta, "recolocar" na ordem inversa. Não pule a montagem.
+- "quem" é "tecnico", e os passos dizem só o que fazer até ele chegar e o que contar a ele, quando envolver: gás; instalação elétrica da casa; interior de fonte, micro-ondas, TV, inversor, compressor ou bateria de lítio; freio, direção, airbag ou suspensão de veículo; elevador; equipamento médico; arma; estrutura de prédio.
+- Nada de contornar proteção (fusível, disjuntor, termostato, trava, válvula) nem de trabalhar com o objeto ligado.
+- O modelo exato pode ser diferente: quando o encaixe ou o parafuso variar, diga isso. Não invente códigos de peça, medidas nem preços.
+- Idioma da pessoa: ${this.idioma()}.`);
+        new Leitor(x => {
+          if (x.t === 'conserto') Object.assign(g, { titulo: t(x.titulo, 90), resumo: t(x.resumo, 400), quem: x.quem === 'tecnico' ? 'tecnico' : 'voce', nivel: ['facil', 'medio', 'dificil'].includes(x.nivel) ? x.nivel : 'medio', tempo: t(x.tempo, 40), riscos: lista(x.riscos, 4, 12), ferramentas: lista(x.ferramentas, 10, 60), materiais: lista(x.materiais, 10, 90), trocar: t(x.trocar, 300) });
+          if (x.t === 'conferir') g.conferir = t(x.texto, 400);
+          if (x.t === 'passo' && g.passos.length < 16 && t(x.titulo, 80)) { const peca = Modelo.slug(x.peca); g.passos.push({ titulo: t(x.titulo, 80), texto: t(x.texto, 500), peca: ids.has(peca) ? peca : null, mover: ['tirar', 'recolocar'].includes(x.mover) ? x.mover : '', cuidado: t(x.cuidado, 240) }); }
+        }).le(s.text);
+        if (!g.passos.length) throw { code: 'sem_conserto' };
+        // na dúvida, o aviso de eletricidade aparece: é o risco mais comum e o que menos se vê
+        g.titulo ||= 'Conserto'; if (!Conserto.aviso(g.riscos).length || m?.cabeca.categoria === 'eletronica' && a.daTela) g.riscos.unshift('eletrico');
+        g.noModelo = g.passos.some(q => q.peca); const f = this.links(s.sources);
+        p.fim(s.web ? `Pesquisei: ${f.length} ${f.length === 1 ? 'fonte' : 'fontes'}` : 'Respondi de memória, sem busca na web'); this.tela.conserto(g); this.tela.fontes(f);
+      } catch (e) { p.erro(); throw e; }
+      this.conversa.push({ role: 'assistant', content: `Passo a passo: ${g.titulo}. ${g.resumo}\n${g.passos.map((q, i) => `${i + 1}. ${q.titulo}: ${q.texto}`).join('\n')}`.slice(0, 5000) });
+      if (g.quem === 'voce' && !a.daTela && a.aparelho) this.tela.oferecer(`Modelar ${t(a.aparelho, 40)} e ver o conserto nele`, () => this.sozinho(async () => { const nome = t(a.aparelho, 200); await this.criar(nome, 'Mostre bem as peças que se desmontam neste conserto: ' + g.titulo); await this.conserto({ ...a, daTela: true }); }));
+    }
+    async defeito(a) {
+      const p = this.tela.passo('Procurando a causa do defeito'), t = (x, n) => String(x ?? '').replace(/\*\*/g, '').replace(/\s+/g, ' ').trim().slice(0, n), r = { resumo: '', causas: [], pergunta: '', parar: '', riscos: [] }, m = this.tela.modelo(), ids = new Set(a.daTela && m ? m.partes.map(q => q.id) : []);
+      try {
+        const s = await this.buscar('defeito', web => `Você é técnico de manutenção e ajuda uma pessoa leiga a achar, com segurança, a causa de um defeito.
+Objeto: ${t(a.aparelho, 200) || 'não identificado'}.
+Problema: ${t(a.sintomas, 1200) || 'não informado'}.${a.tentou ? '\nJá testado: ' + t(a.tentou, 1000) : ''}${this.placaLida ? '\nO que a foto da placa mostrou (dados; os números são marcas na foto):\n' + this.placaLida.slice(0, 2500) : ''}${this.pecasDaTela(a)}
 ${web ? 'Faça poucas buscas, no máximo 2: o manual ou suporte do fabricante e defeitos conhecidos deste modelo.' : 'Use o que você sabe e diga o que é incerto.'}
 
 Responda só com um objeto JSON por linha:
+{"t":"riscos","tipos":["eletrico|gas|agua|calor|pressao|corte|queda|mola|quimico|transito"]}
 {"t":"resumo","texto":"1 ou 2 frases: para onde os sintomas apontam e quanto se pode confiar nisso"}
-{"t":"causa","nome":"","chance":"alta|media|baixa","porque":"o que liga esta causa ao sintoma, 1 frase","teste":"como conferir, passo a passo, em até 45 palavras, e o que cada resultado significa","marcas":[números da foto]}
+{"t":"causa","nome":"","chance":"alta|media|baixa","porque":"o que liga esta causa ao sintoma, 1 frase","teste":"como conferir, passo a passo, em até 45 palavras, e o que cada resultado significa","marcas":[números da foto],"peca":"id ou null"}
 {"t":"pergunta","texto":"a pergunta que mais ajudaria a separar as causas"}
 {"t":"parar","texto":"quando parar e levar à assistência técnica"}
 {"t":"fim"}
 
 - De 3 a 5 causas, da mais para a menos provável. Comece pelos testes mais simples, baratos e sem risco: cabo, tomada, encaixe, limpeza, troca por peça que funciona.
 - Não crave o defeito. Não invente códigos, preços nem defeitos conhecidos. "marcas" só se a foto mostra aquele componente.
-- Todo teste com o aparelho desligado da tomada e sem bateria, salvo observar se liga. Nada de medir rede elétrica, dar curto, nem de abrir fonte, micro-ondas, TV de tubo, inversor ou bateria: isso é com assistência técnica.
+- Todo teste com o aparelho desligado da tomada e sem bateria, salvo observar se liga. Nada de medir rede elétrica, dar curto, mexer com gás, nem de abrir fonte, micro-ondas, TV, inversor ou bateria: isso é com assistência técnica.
 - Idioma da pessoa: ${this.idioma()}.`);
         new Leitor(x => {
           if (x.t === 'resumo') r.resumo = t(x.texto, 500); if (x.t === 'pergunta') r.pergunta = t(x.texto, 300); if (x.t === 'parar') r.parar = t(x.texto, 400);
-          if (x.t === 'causa' && r.causas.length < 6 && t(x.nome, 90)) r.causas.push({ nome: t(x.nome, 90), chance: ['alta', 'media', 'baixa'].includes(x.chance) ? x.chance : 'media', porque: t(x.porque, 400), teste: t(x.teste, 600), marcas: (Array.isArray(x.marcas) ? x.marcas : []).map(Number).filter(Number.isInteger).slice(0, 4) });
+          if (x.t === 'riscos') r.riscos = (Array.isArray(x.tipos) ? x.tipos : []).map(String).slice(0, 4);
+          if (x.t === 'causa' && r.causas.length < 6 && t(x.nome, 90)) r.causas.push({ nome: t(x.nome, 90), chance: ['alta', 'media', 'baixa'].includes(x.chance) ? x.chance : 'media', porque: t(x.porque, 400), teste: t(x.teste, 600), marcas: (Array.isArray(x.marcas) ? x.marcas : []).map(Number).filter(Number.isInteger).slice(0, 4), peca: ids.has(Modelo.slug(x.peca)) ? Modelo.slug(x.peca) : null });
         }).le(s.text);
+        if (this.placaLida || !Conserto.aviso(r.riscos).length) r.riscos.unshift('eletrico');
+        r.consertar = c => this.sozinho(() => { this.conversa.push({ role: 'user', content: `Como consertar: ${c.nome}` }); return this.conserto({ ...a, causa: `${c.nome}. ${c.porque}` }); });
         const f = this.links(s.sources); if (!r.causas.length) throw { code: 'sem_defeito' };
         p.fim(s.web ? `Pesquisei: ${f.length} ${f.length === 1 ? 'fonte' : 'fontes'}` : 'Respondi de memória, sem busca na web'); this.tela.defeito(r); this.tela.fontes(f);
       } catch (e) { p.erro(); throw e; }
@@ -444,7 +502,7 @@ ${dossie ? '' : 'Se você não conhece este objeto a ponto de listar as peças e
 {"t":"plano","id":"slug","nome":"","casca":true,"caixa":[x0,y0,z0,x1,y1,z1],"onde":"forma e encaixe, até 15 palavras","mov":"se mexe, como"}
 {"t":"fim"}
 Y para cima, X para a direita, Z para quem olha; origem no centro do objeto. "caixa" são os limites da peça montada, na unidade do modelo. "corte" é o plano que tira o lado +eixo das peças com casca:true (carcaças e tampas que escondem o interior); a vista deve olhar para ele, com yaw entre -50 e 50 se o eixo for z. "mov" só nas peças que se movem de verdade.
-De 12 a 18 peças, com as externas maiores primeiro e depois as internas.`) + ja(), { reinicia: () => l.zera(), modelTier: tier, onText: ({ text }) => l.le(text) }, fotos);
+De 12 a 18 peças, com as externas maiores primeiro e depois as internas.`) + ja(), { ...this.folego, reinicia: () => l.zera(), modelTier: tier, onText: ({ text }) => l.le(text) }, fotos);
         l.le(r.text); if (o.plano.length < 3) throw { code: 'plano_vazio', message: r.text.slice(0, 200) };
       };
       const antes = o.plano.length;
@@ -489,9 +547,10 @@ De 12 a 18 peças, com as externas maiores primeiro e depois as internas.`) + ja
         for (;;) {
           const n = o.plano.length - o.pegas;
           if (grave || (o.fechado && !n)) return null;
-          // com o plano fechado, reparte o que falta em levas do mesmo tamanho, em número par, para nenhuma ficar por último sozinha
-          const teto = this.capricho ? 3 : 4, t = o.fechado ? Math.ceil(n / Math.max(1, o.levas ||= Math.max(1, 2 * Math.round(n / teto / 2)))) : teto;
-          if (n >= 4 || o.fechado) { const l = o.plano.slice(o.pegas, o.pegas + t); if (o.levas > 1) o.levas--; o.pegas += l.length; return l; }
+          // A plataforma atende duas chamadas por vez, e a IA pode pensar de 1 a 60 s antes de cada uma:
+          // poucas levas grandes, uma por vaga, pagam essa espera menos vezes.
+          const teto = this.capricho ? 6 : 9, cedo = 6, t = o.fechado ? Math.ceil(n / (o.levas ||= Math.max(!o.pegas && n > 3 ? 2 : 1, Math.round(n / teto)))) : cedo;
+          if (n >= cedo || o.fechado) { const l = o.plano.slice(o.pegas, o.pegas + t); if (o.levas > 1) o.levas--; o.pegas += l.length; return l; }
           await new Promise(r => espera.push(r));
         }
       };
@@ -500,12 +559,12 @@ De 12 a 18 peças, com as externas maiores primeiro e depois as internas.`) + ja
         for (const tier of [this.tier, 'default']) {
           let f = faltam(ids); if (!f.length || grave) return;
           const l = new Agente.Leitor(receber), plano = o.plano.map(p => JSON.stringify({ id: p.id, nome: p.nome, casca: p.casca, caixa: p.caixa, onde: p.onde, mov: p.mov })).join('\n');
-          try { l.le((await this.comFotos('peças', () => (f = faltam(ids)).length ? `${o.base}\n\n${EXEMPLO}\n\nCABEÇALHO: ${JSON.stringify({ ...m.cabeca, fontes: undefined })}\nPLANO${o.fechado ? '' : ' (as peças seguintes ainda estão sendo planejadas)'}. "caixa" são os limites [x0,y0,z0,x1,y1,z1] da peça montada:\n${plano}\n\nNESTA ETAPA escreva só estas peças, uma linha {"t":"peca",...} completa para cada, com estes ids: ${f.map(p => p.id).join(', ')}.\nCada peça ocupa a sua "caixa", para encaixar nas que outras pessoas estão desenhando. "caixa" não é a forma: use as formas que reproduzem a peça real. "sep" afasta a peça do centro do objeto, na direção em que ela sai ao desmontar, sem atravessar as outras; as de fora vão mais longe que as de dentro, e peças empilhadas no mesmo eixo saem todas por ele. Se a ficha discordar do plano sobre a forma ou a função de uma peça, vale a ficha; sobre tamanho e posição, vale a "caixa". De ${this.capricho ? '5 a 14' : '3 a 9'} formas por peça. Escreva direto, sem refazer as contas do plano. Termine com {"t":"fim"}.` : null, { modelTier: tier, reinicia: () => l.zera(), onText: ({ text }) => l.le(text) }, o.fotos)).text); }
+          try { l.le((await this.comFotos('peças', () => (f = faltam(ids)).length ? `${o.base}\n\n${EXEMPLO}\n\nCABEÇALHO: ${JSON.stringify({ ...m.cabeca, fontes: undefined })}\nPLANO${o.fechado ? '' : ' (as peças seguintes ainda estão sendo planejadas)'}. "caixa" são os limites [x0,y0,z0,x1,y1,z1] da peça montada:\n${plano}\n\nNESTA ETAPA escreva só estas peças, uma linha {"t":"peca",...} completa para cada, com estes ids: ${f.map(p => p.id).join(', ')}.\nCada peça ocupa a sua "caixa", para encaixar nas que outras pessoas estão desenhando. "caixa" não é a forma: use as formas que reproduzem a peça real. "sep" afasta a peça do centro do objeto, na direção em que ela sai ao desmontar, sem atravessar as outras; as de fora vão mais longe que as de dentro, e peças empilhadas no mesmo eixo saem todas por ele. O plano já está decidido e na escala certa: não o compare com a ficha nem refaça contas. A ficha serve para a forma, o "dado" e o "txt". De ${this.capricho ? '5 a 14' : '3 a 9'} formas por peça. Comece a responder já pela primeira peça. Termine com {"t":"fim"}.` : null, { ...this.folego, modelTier: tier, reinicia: () => l.zera(), onText: ({ text }) => l.le(text) }, o.fotos)).text); }
           catch (e) { ultimo = e; if (this.fatal(e)) { grave = e; o.avisa(); return; } if (!e || !e.code) console.warn('leva', e); }
         }
       };
       const operario = async () => { for (let l; (l = await pega());) await leva(l); };
-      await Promise.all([operario(), operario(), operario()]);
+      await Promise.all([operario(), operario()]);
       const n = m.partes.length, f = this.faltam(), total = o.plano.length;
       if (!n) { q.erro(); throw grave || ultimo || { code: 'sem_modelo' }; }
       this.tela.pronto(); this.tela.salvar();
