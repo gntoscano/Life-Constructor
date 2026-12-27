@@ -27,11 +27,11 @@
   };
   const enquadrar = () => {
     if (!m) return;
-    const pts = m.cantos(alvo.e, sel); if (sel && m.fixo) m.pose(at); if (!pts.length) return;
+    const par = !sel && elos.par, pts = par ? [...m.cantos(alvo.e, par.de), ...m.cantos(alvo.e, par.em)] : m.cantos(alvo.e, sel); if ((sel || par) && m.fixo) m.pose(at); if (!pts.length) return;
     const k = caber(pts, v.w.yaw, v.w.pitch);
-    if (sel) {
-      k.dist = Math.max(k.dist * 1.5, caber(m.cantos(alvo.e), v.w.yaw, v.w.pitch).dist * .42);
-      const f = $('ficha');      // no computador a ficha fica sobre o desenho: a peça vai para o espaço livre ao lado ou acima dela
+    if (sel || par) {
+      k.dist = Math.max(k.dist * (par ? 1.25 : 1.5), caber(m.cantos(alvo.e), v.w.yaw, v.w.pitch).dist * (par ? .5 : .42));
+      const f = $(par ? 'elo' : 'ficha');      // no computador a ficha fica sobre o desenho: a peça vai para o espaço livre ao lado ou acima dela
       if (!f.hidden && palco.contains(f)) { const W = palco.clientWidth, H = palco.clientHeight, x = (f.offsetLeft + f.offsetWidth) / W, y = (H - f.offsetTop) / H; if (x < .6) { k.sx = x; k.dist /= Math.max(.6, 1 - x); } else { k.sy = y; k.dist /= Math.max(.5, 1 - y); } }
     }
     Object.assign(v.w, k); v.dirty = true;
@@ -41,34 +41,48 @@
   // ---------- peças
   const parte = id => m && m.partes.find(p => p.id === id);
   let ligadas = new Set();
-  const realce = () => v.highlight(x => x.userData.part === sel ? 1 : sel && ligadas.has(x.userData.part) ? .4 : !sel && x.userData.part === sobre ? .45 : 0, sel ? 1 : 0);
+  const realce = () => elos.par ? v.highlight(x => elos.realce(x.userData.part), 1) : v.highlight(x => x.userData.part === sel ? 1 : sel && ligadas.has(x.userData.part) ? .4 : !sel && x.userData.part === sobre ? .45 : 0, sel ? 1 : 0);
   // no celular a ficha ocupa o painel de baixo, para não cobrir a peça
-  const estreita = matchMedia('(max-width:820px)'), casaFicha = () => { (estreita.matches ? document.querySelector('aside') : palco).append($('ficha')); if (m) enquadrar(); };
+  const estreita = matchMedia('(max-width:820px)'), casaFicha = () => { (estreita.matches ? document.querySelector('aside') : palco).append($('ficha'), $('elo')); if (m) enquadrar(); };
   estreita.addEventListener('change', () => casaFicha());
   const escolher = (id, daIA = false) => {
-    const p = id && id !== sel ? parte(id) : null; sel = p ? p.id : null;
+    const p = id && id !== sel ? parte(id) : null; elos.fecha(true); sel = p ? p.id : null;
     // vale nos dois sentidos: a quem ela se liga e quem se liga a ela
-    ligadas = new Set(p ? m.partes.filter(q => q.id !== p.id && (p.liga?.includes(q.id) || q.liga?.includes(p.id))).map(q => q.id) : []);
+    ligadas = new Set(p ? m.partes.filter(q => q.id !== p.id && (p.liga?.includes(q.id) || q.liga?.includes(p.id))).map(q => q.id) : []); for (const i of elos.ids()) ligadas.add(i);
     for (const b of $('lista').querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.p === sel);
     $('ficha').hidden = !p || (daIA && (estreita.matches || aula.ativa)); $('ficha').scrollTop = 0; $('tag').textContent = p ? p.nome : '';
     if (p) {
       $('fNome').textContent = p.nome; $('fDado').textContent = p.dado; $('fTxt').textContent = p.txt; $('fAprox').hidden = !p.aprox; $('fFalha').hidden = !p.falha; $('fFalha').lastElementChild.textContent = p.falha || '';
-      $('fLiga').hidden = !ligadas.size; $('fLiga').lastElementChild.replaceChildren(...[...ligadas].map(i => { const b = el('button', '', parte(i).nome); b.type = 'button'; b.onclick = () => escolher(i); return b; })); $('perguntar').hidden = !agente;
+      $('fLiga').hidden = !!elos.ficha(p.id) || !ligadas.size; $('fLiga').lastElementChild.replaceChildren(...[...ligadas].map(i => { const b = el('button', '', parte(i).nome); b.type = 'button'; b.onclick = () => escolher(i); return b; })); $('perguntar').hidden = !agente;
       if (!p.casca && m.temCorte && alvo.c < .85 && alvo.e < .4) alvo.c = 1;
     }
-    sincroniza(); enquadrar(); realce();
+    elos.isola(); sincroniza(); enquadrar(); realce();
   };
   const listar = () => {
     $('nome').textContent = m.cabeca.nome || ''; $('sub').textContent = (m.cabeca.sub || '') + (m.cabeca.tipica ? ' · montagem típica' : '');
     $('resumo').textContent = m.cabeca.resumo || ''; $('aprox').textContent = m.cabeca.aprox || '';
     $('lista').replaceChildren(...m.partes.map(p => { const li = el('li'), b = el('button'); b.type = 'button'; b.dataset.p = p.id; b.setAttribute('aria-pressed', p.id === sel); b.append(p.nome, el('span', '', p.dado)); li.append(b); return li; }));
     $('fontes').replaceChildren(...(m.cabeca.fontes?.length ? [ligacoes(m.cabeca.fontes)] : []));
-    $('lCorte').hidden = !m.temCorte; $('funcionar').hidden = !m.temMov;
+    $('lCorte').hidden = !m.temCorte; $('funcionar').hidden = !m.temMov; elos.botao();
   };
   const ligacoes = l => {
     const d = el('details', 'links'), u = el('ul'); d.append(el('summary', '', `Fontes (${l.length})`), u);
     for (const f of l) { if (!/^https?:\/\//.test(f.url)) continue; const li = el('li'), a = el('a', '', f.titulo || f.url); a.href = f.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; li.append(a); u.append(li); }
     return d;
+  };
+  // ---------- como uma peça age sobre a outra (js/elos.js)
+  const elos = new Elos({
+    modelo: () => m, v, palco, sel: () => sel, escolher: (id, q) => escolher(id, q), oculta: () => aula.ativa, pode: () => !!agente && !construindo,
+    ponto: id => v.project(m.meioDe(id)), funcionar(sim) { if (m.temMov) anda = sim; sincroniza(); },
+    mudou() { if (elos.par && m.temCorte && alvo.e < .4) alvo.c = 1; sincroniza(); enquadrar(); realce(); },
+    pedir: () => relacionar(m, true)
+  });
+  // depois de pronto o modelo, a IA diz como as peças agem; não segura a tela nem a conversa
+  const relacionar = async (o, abre) => {
+    if (!agente || !o || o.fixo || o.relacionando) return; const b = $('comoFunciona'); o.relacionando = true; if (o === m) { b.disabled = true; b.textContent = 'Ligando as peças'; }
+    try { const l = await agente.relacoes(o); if (l.length) { o.relacoes = l; if (o === m) { if (idAtual) salvar(); if (sel) { const s = sel; sel = null; escolher(s, $('ficha').hidden); } if (abre && !sel) { elos.pausa(false); elos.mostra(0); } else if (!abre && o.cabeca.categoria === 'eletronica') { const q = poe(el('button', 'acao', 'Ver como este circuito funciona')); q.type = 'button'; q.onclick = () => { if (o !== m) return q.remove(); elos.pausa(false); elos.mostra(0); }; desce(); } } } else if (abre) throw { code: 'vazio' }; }
+    catch (e) { if (abre && e?.code !== 'cancelled') passo('Ligando as peças').erro('Não consegui ligar as peças agora. Tente de novo em Como funciona'); }
+    finally { o.relacionando = false; b.disabled = false; b.textContent = 'Como funciona'; elos.botao(); }
   };
   $('lista').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) escolher(b.dataset.p); });
   $('fechar').addEventListener('click', () => escolher(null));
@@ -83,17 +97,17 @@
   $('funcionar').addEventListener('click', () => { anda = !anda; sincroniza(); });
   const inicio = () => { alvo.e = 0; alvo.c = m.temCorte ? 1 : 0; sel = null; escolher(null); angulo(m.vista.yaw, m.vista.pitch); sincroniza(); enquadrar(); };
   $('inicio').addEventListener('click', () => { anda = false; tempo = 0; m.animar(0); inicio(); });
-  addEventListener('keydown', e => { if (e.key === 'Escape' && sel && !$('modelos').open) escolher(null); });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && !$('modelos').open) { if (elos.par) elos.fecha(); else if (sel) escolher(null); } });
   v.onresize = () => enquadrar();
 
   // ---------- abrir modelos
   const montar = spec => {
     if (spec.fixo) return new SputnikPronto(v);
-    const o = new Modelo(v); o.aplicar({ t: 'modelo', ...spec.cabeca }); for (const p of spec.pecas || []) o.aplicar({ t: 'peca', ...p }); o.aula = spec.aula; return o;
+    const o = new Modelo(v); o.aplicar({ t: 'modelo', ...spec.cabeca }); for (const p of spec.pecas || []) o.aplicar({ t: 'peca', ...p }); o.aula = spec.aula; o.relacoes = spec.relacoes; return o;
   };
   const abrir = (spec, id = null, pub = null) => {
-    aula.sai(true); m = montar(spec); idAtual = id; publico = pub; pai = id && caixa.l.get(id)?.pai || null; sobreQue(null); anda = false; tempo = 0; sel = null; historico.length = 0;
-    Object.assign(at, { e: 0, c: m.temCorte ? 1 : 0 }); Object.assign(alvo, at); m.pose(at); listar(); inicio(); v.jump(); bib.mudou(pub); botaoEletronica();
+    aula.sai(true); elos.fecha(true); m = montar(spec); if (RELACOES[pub]) m.relacoes = RELACOES[pub]; idAtual = id; publico = pub; pai = id && caixa.l.get(id)?.pai || null; sobreQue(null); anda = false; tempo = 0; sel = null; historico.length = 0;
+    Object.assign(at, { e: 0, c: m.temCorte ? 1 : 0 }); Object.assign(alvo, at); m.pose(at); elos.zera(); listar(); inicio(); v.jump(); bib.mudou(pub); botaoEletronica();
   };
   // modelos que vêm com o app; as peças entram na busca da biblioteca
   const EX = [['placa', 'eletronica', EXEMPLOS.placa], ['hubble', 'espaco', EXEMPLOS.hubble], ['motor', 'maquinas', EXEMPLOS.motor], ['olho', 'corpo', EXEMPLOS.olho], ['garrafa', 'casa', EXEMPLOS.garrafa],
@@ -238,17 +252,33 @@
     const caixa1 = q.appendChild(el('span', 'area')); caixa1.hidden = true;
     const mostra = n => { const x = r.pontos[n]; if (!x) return; const [a, b, c, e] = x.area; Object.assign(caixa1.style, { left: a + '%', top: b + '%', width: c - a + '%', height: e - b + '%' }); caixa1.hidden = false; pinos.forEach((p, i) => p.setAttribute('aria-pressed', i === n)); leg.replaceChildren(el('strong', '', `${n + 1}. ${x.nome}. `), x.txt + (x.nota ? ` ${x.suspeito ? 'Suspeito' : 'Não dá para ter certeza'}: ${x.nota}` : '')); };
     r.pontos.forEach((x, i) => { const p = el('button', 'pino' + (x.suspeito ? ' suspeito' : ''), i + 1), [a, b, c, e] = x.area; p.type = 'button'; p.setAttribute('aria-label', `${i + 1}: ${x.nome}${x.suspeito ? ', suspeito' : ''}`); p.setAttribute('aria-pressed', false); p.style.left = (a + c) / 2 + '%'; p.style.top = (b + e) / 2 + '%'; p.onclick = () => mostra(i); q.append(p); pinos.push(p); });
+    // seta de um componente a outro, em pixels da figura
+    const fios = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); fios.setAttribute('class', 'fiosFoto'); fios.setAttribute('aria-hidden', true); q.append(fios); let par = null;
+    const traca = () => {
+      fios.replaceChildren(); if (!par) return; const W = q.clientWidth, H = q.clientHeight, c = k => { const [a, b, e, g] = r.pontos[k].area; return [(a + e) / 200 * W, (b + g) / 200 * H]; }, [a, b] = par.map(c), dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy) || 1, ar = d < 80 ? 52 : Math.min(40, d * .25), k = [(a[0] + b[0]) / 2 - dy / d * ar, (a[1] + b[1]) / 2 + dx / d * ar];
+      let tx = b[0] - k[0], ty = b[1] - k[1]; const t = Math.hypot(tx, ty) || 1; tx /= t; ty /= t; const f = [b[0] - tx * 17, b[1] - ty * 17], caminho = `M${a}Q${k} ${f[0] - tx * 8},${f[1] - ty * 8}`;
+      for (const [cl, cam] of [['fio', caminho], ['corre', caminho], ['ponta', `M${f}L${f[0] - tx * 13 - ty * 7},${f[1] - ty * 13 + tx * 7}L${f[0] - tx * 13 + ty * 7},${f[1] - ty * 13 - tx * 7}Z`]]) { const p = document.createElementNS(fios.namespaceURI, 'path'); p.setAttribute('class', cl); p.setAttribute('d', cam); fios.append(p); }
+    };
+    new ResizeObserver(traca).observe(q);
+    const liga = (a, b) => { par = [a, b]; caixa1.hidden = true; pinos.forEach((p, i) => p.setAttribute('aria-pressed', i === a || i === b)); traca(); };
     leg.textContent = r.pontos.length ? 'Toque em um número para ver o que é.' : ''; d.append(leg);
     if (!grande) { const b = el('button', 'ampliar', 'Ampliar'); b.type = 'button'; b.onclick = () => { const g = fotoMarcada(img, r, true); $('ampCorpo').replaceChildren(g.d); $('ampliada').showModal(); }; d.append(b); }
-    return { d, mostra };
+    return { d, mostra, liga, leg };
   };
+  let placaFoto = null;
   $('ampFechar').addEventListener('click', () => $('ampliada').close());
   const tela = {
     ref,
     async placa(r, f) {
       const i = await createImageBitmap(f.grande || f.blob), url = reduz(i, 1600).toDataURL('image/jpeg', .86); i.close();
-      const c = poe(el('div', 'laudo')), x = marcas = fotoMarcada(url, r), ruim = r.pontos.findIndex(p => p.suspeito); c.append(el('h3', '', r.nome), el('p', 'certeza', { lido: 'Modelo lido na placa', provavel: 'Modelo provável, não confirmado', tipo: 'Só dá para saber o tipo de placa' }[r.certeza] || 'Identificação incerta'), el('p', '', r.leitura), x.d);
+      placaFoto = url; const c = poe(el('div', 'laudo')), x = marcas = fotoMarcada(url, r), ruim = r.pontos.findIndex(p => p.suspeito); c.append(el('h3', '', r.nome), el('p', 'certeza', { lido: 'Modelo lido na placa', provavel: 'Modelo provável, não confirmado', tipo: 'Só dá para saber o tipo de placa' }[r.certeza] || 'Identificação incerta'), el('p', '', r.leitura), x.d);
       if (ruim >= 0) x.mostra(ruim); c.scrollIntoView({ block: 'start' });
+    },
+    // o caminho da energia e dos sinais, passo a passo, sobre a própria foto
+    principio(r, { ideia, passos }) {
+      const c = poe(el('div', 'laudo')), x = fotoMarcada(placaFoto, r, true), onde = el('p', 'certeza'), pe = el('div', 'passosPe'), [tras, frente] = ['Voltar', 'Avançar'].map(t => { const b = el('button', '', t); b.type = 'button'; pe.append(b); return b; }); let i = 0;
+      const vai = n => { i = n; const s = passos[i]; onde.textContent = `Passo ${i + 1} de ${passos.length}`; x.liga(s.de - 1, s.em - 1); x.leg.replaceChildren(el('strong', '', `${s.de}. ${r.pontos[s.de - 1].nome} → ${s.em}. ${r.pontos[s.em - 1].nome}`), el('br'), `${s.como[0].toUpperCase()}${s.como.slice(1)}. `, el('span', 'porque', s.porque)); tras.disabled = !i; frente.disabled = i === passos.length - 1; };
+      tras.onclick = () => vai(i - 1); frente.onclick = () => vai(i + 1); c.append(el('h3', '', 'Como ela funciona'), el('p', '', ideia), onde, x.d, pe); vai(0); c.scrollIntoView({ block: 'start' });
     },
     sintomas(l, fn) {
       if (!l.length) return; const d = poe(el('div', 'chips')); for (const s of l) { const b = el('button', '', s); b.type = 'button'; b.onclick = () => { if (construindo) return; d.remove(); poe(el('div', 'eu', s)); trabalhar(() => fn(s)); }; d.append(b); } desce();
@@ -282,11 +312,13 @@
     },
     fontes: l => l.length && poe(ligacoes(l)),
     aula: pedido => { depois = () => aula.abrir(pedido); },
-    novo(id = null, dono = null) { aula.sai(true); m = new Modelo(v); idAtual = id; pai = dono; botaoEletronica(); publico = null; sobreQue(null); bib.mudou(null); sel = null; sobre = null; anda = false; tempo = 0; historico.length = 0; $('ficha').hidden = true; Object.assign(at, { e: 0, c: 0 }); Object.assign(alvo, at); angulo(m.vista.yaw, m.vista.pitch); return m; },
+    novo(id = null, dono = null) { aula.sai(true); elos.fecha(true); m = new Modelo(v); idAtual = id; pai = dono; botaoEletronica(); publico = null; sobreQue(null); bib.mudou(null); sel = null; sobre = null; anda = false; tempo = 0; historico.length = 0; $('ficha').hidden = true; Object.assign(at, { e: 0, c: 0 }); Object.assign(alvo, at); angulo(m.vista.yaw, m.vista.pitch); return m; },
     mudou() { m.aula = null; if (sel && !parte(sel)) escolher(null); m.pose(at); listar(); enquadrar(); realce(); sincroniza(); },
     pronto(manter) { if (!manter) inicio(); else { m.pose(at); listar(); enquadrar(); realce(); sincroniza(); } },
     guardar(s) { historico.push(s); if (historico.length > 20) historico.shift(); sincroniza(); },
-    restaurar(s) { m = montar(s); if (sel && !parte(sel)) { sel = null; $('ficha').hidden = true; } m.pose(at); listar(); enquadrar(); realce(); sincroniza(); },
+    relacao(de, em) { const i = elos.lista.findIndex(r => r.de === de && r.em === em); if (i >= 0) { elos.pausa(true); elos.mostra(i); } else if (parte(de)) { if (sel !== de) escolher(de, true); } },
+    relacionar: o => relacionar(o),
+    restaurar(s) { elos.fecha(true); m = montar(s); if (sel && !parte(sel)) { sel = null; $('ficha').hidden = true; } m.pose(at); listar(); enquadrar(); realce(); sincroniza(); },
     vista(a) {
       const n = (x, d) => Number.isFinite(+x) && x !== null && x !== '' ? +x : d;
       if ('peca' in a && a.peca !== sel) escolher(parte(a.peca) ? a.peca : null, true);
@@ -313,7 +345,7 @@
     async escrever(o, pedido, fn) { construindo = true; try { await agente.aula(o, pedido, fn); } finally { construindo = false; dormir(); } },
     vista(a) { tela.vista({ peca: null, ...a, yaw: a.yaw ?? m.vista.yaw / D, pitch: a.pitch ?? m.vista.pitch / D }); },
     fecharFicha() { if (sel) escolher(null); },
-    mudou(ativa) { for (const id of ['abas', 'conversa', 'pecas']) $(id).inert = ativa; $('aulaAbre').hidden = ativa; if (ativa) $('eletronica').hidden = true; else botaoEletronica(); if (ativa) { if (sel) escolher(null); acordada(); } else dormir(); }
+    mudou(ativa) { for (const id of ['abas', 'conversa', 'pecas']) $(id).inert = ativa; $('aulaAbre').hidden = ativa; if (ativa) { elos.fecha(); $('comoFunciona').hidden = true; } else elos.botao(); if (ativa) $('eletronica').hidden = true; else botaoEletronica(); if (ativa) { if (sel) escolher(null); acordada(); } else dormir(); }
   });
   $('aulaAbre').addEventListener('click', () => { if (!construindo) aula.abrir(); });
   $('desfazer').addEventListener('click', () => { if (construindo || !historico.length) return; tela.restaurar(historico.pop()); salvar(); });
@@ -323,7 +355,7 @@
     sampling_disabled: 'O Claude não está disponível nesta conta.', rate_limited: 'O limite de uso foi atingido agora. Espere um pouco e tente de novo.',
     session_expired: 'Sua sessão expirou. Entre de novo no Claude e tente outra vez.', refused: 'Não posso ajudar com esse pedido. Tente outro objeto.',
     image_rejected: 'O Claude não aceitou essa foto. Tente outra, em JPG ou PNG.', images_unavailable: 'O envio de fotos não está disponível nesta conta. Escreva o nome do objeto.',
-    sem_placa: 'Não consegui examinar essa foto. Tente outra, de cima, com boa luz e a placa inteira.', sem_defeito: 'Não consegui montar a lista de causas. Conte com mais detalhes o que acontece.',
+    sem_placa: 'Não consegui examinar essa foto. Tente outra, de cima, com boa luz e a placa inteira.', sem_principio: 'Não consegui montar a explicação desta placa. Tente de novo.', sem_defeito: 'Não consegui montar a lista de causas. Conte com mais detalhes o que acontece.',
     sem_modelo: 'Não consegui montar esse modelo. Tente descrever o objeto com mais detalhes.', cancelled: 'Parei.'
   };
   let agente = null;
@@ -392,7 +424,7 @@
       if (m && !m.fixo && !m.partes.length) abrir(EX[2].spec, null, EX[2].id);
     }
     if (fala && fala.classList.contains('espera')) fala.remove();
-    fala = null; construindo = false; $('enviar').textContent = 'Enviar'; $('aulaAbre').disabled = $('eletronica').disabled = false; dormir(); botaoEletronica();
+    fala = null; construindo = false; $('enviar').textContent = 'Enviar'; $('aulaAbre').disabled = $('eletronica').disabled = false; dormir(); botaoEletronica(); elos.botao();
     if (depois) { const f = depois; depois = null; f(); }
   };
   $('form').addEventListener('submit', e => { e.preventDefault(); if (construindo) { agente.parar(); return; } const t = $('msg').value.trim(), fs = fotos; if (!(t || fs.length) || !agente) return; const s = assunto; $('msg').value = ''; fotos = []; mostraFotos(); aviso(''); sobreQue(null); enviar(s && t ? `Sobre a peça ${s.nome}: ${t}` : t, fs); });
@@ -421,13 +453,13 @@
     const sample = await window.claude?.use?.('sample'); if (!sample) return semIA();
     const lim = await sample.limits().catch(() => ({})); agente = new Agente(sample, lim, tela); agente.dossie = dossieEspera;
     maxFotos = Math.min(4, lim.images?.maxCount || 0); $('foto').hidden = $('verFoto').hidden = !maxFotos;
-    botaoEletronica(); guardados.then(ofereceContinuar).catch(e => console.warn('andamento', e));
+    botaoEletronica(); elos.botao(); guardados.then(ofereceContinuar).catch(e => console.warn('andamento', e));
   })().catch(semIA);
 
   // ---------- quadro a quadro
   let preso = null;
   const rotulo = parado => {
-    const t = $('tag'), ln = $('linha'); if (!sel || !m) { t.hidden = true; ln.style.display = 'none'; return; }
+    elos.desenha(); const t = $('tag'), ln = $('linha'); if (!sel || !m) { t.hidden = true; ln.style.display = 'none'; return; }
     t.hidden = false; ln.style.display = ''; 
     if (!preso || preso.id !== sel || preso.m !== m || parado) {      // procura um ponto da peça que esteja à vista
       const { f, u } = base(v.c.yaw, v.c.pitch), l = m.ancoras(sel, f.multiplyScalar(.8).addScaledVector(u, .5)), b = palco.getBoundingClientRect();
