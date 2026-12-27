@@ -489,9 +489,10 @@ De 12 a 18 peças, com as externas maiores primeiro e depois as internas.`) + ja
         for (;;) {
           const n = o.plano.length - o.pegas;
           if (grave || (o.fechado && !n)) return null;
-          // com o plano fechado, reparte o que falta em levas do mesmo tamanho, em número par, para nenhuma ficar por último sozinha
-          const teto = this.capricho ? 3 : 4, t = o.fechado ? Math.ceil(n / Math.max(1, o.levas ||= Math.max(1, 2 * Math.round(n / teto / 2)))) : teto;
-          if (n >= 4 || o.fechado) { const l = o.plano.slice(o.pegas, o.pegas + t); if (o.levas > 1) o.levas--; o.pegas += l.length; return l; }
+          // A plataforma atende duas chamadas por vez, e a IA pode pensar de 1 a 60 s antes de cada uma:
+          // poucas levas grandes, uma por vaga, pagam essa espera menos vezes.
+          const teto = this.capricho ? 6 : 9, cedo = 6, t = o.fechado ? Math.ceil(n / (o.levas ||= Math.max(!o.pegas && n > 3 ? 2 : 1, Math.round(n / teto)))) : cedo;
+          if (n >= cedo || o.fechado) { const l = o.plano.slice(o.pegas, o.pegas + t); if (o.levas > 1) o.levas--; o.pegas += l.length; return l; }
           await new Promise(r => espera.push(r));
         }
       };
@@ -500,12 +501,12 @@ De 12 a 18 peças, com as externas maiores primeiro e depois as internas.`) + ja
         for (const tier of [this.tier, 'default']) {
           let f = faltam(ids); if (!f.length || grave) return;
           const l = new Agente.Leitor(receber), plano = o.plano.map(p => JSON.stringify({ id: p.id, nome: p.nome, casca: p.casca, caixa: p.caixa, onde: p.onde, mov: p.mov })).join('\n');
-          try { l.le((await this.comFotos('peças', () => (f = faltam(ids)).length ? `${o.base}\n\n${EXEMPLO}\n\nCABEÇALHO: ${JSON.stringify({ ...m.cabeca, fontes: undefined })}\nPLANO${o.fechado ? '' : ' (as peças seguintes ainda estão sendo planejadas)'}. "caixa" são os limites [x0,y0,z0,x1,y1,z1] da peça montada:\n${plano}\n\nNESTA ETAPA escreva só estas peças, uma linha {"t":"peca",...} completa para cada, com estes ids: ${f.map(p => p.id).join(', ')}.\nCada peça ocupa a sua "caixa", para encaixar nas que outras pessoas estão desenhando. "caixa" não é a forma: use as formas que reproduzem a peça real. "sep" afasta a peça do centro do objeto, na direção em que ela sai ao desmontar, sem atravessar as outras; as de fora vão mais longe que as de dentro, e peças empilhadas no mesmo eixo saem todas por ele. Se a ficha discordar do plano sobre a forma ou a função de uma peça, vale a ficha; sobre tamanho e posição, vale a "caixa". De ${this.capricho ? '5 a 14' : '3 a 9'} formas por peça. Escreva direto, sem refazer as contas do plano. Termine com {"t":"fim"}.` : null, { modelTier: tier, reinicia: () => l.zera(), onText: ({ text }) => l.le(text) }, o.fotos)).text); }
+          try { l.le((await this.comFotos('peças', () => (f = faltam(ids)).length ? `${o.base}\n\n${EXEMPLO}\n\nCABEÇALHO: ${JSON.stringify({ ...m.cabeca, fontes: undefined })}\nPLANO${o.fechado ? '' : ' (as peças seguintes ainda estão sendo planejadas)'}. "caixa" são os limites [x0,y0,z0,x1,y1,z1] da peça montada:\n${plano}\n\nNESTA ETAPA escreva só estas peças, uma linha {"t":"peca",...} completa para cada, com estes ids: ${f.map(p => p.id).join(', ')}.\nCada peça ocupa a sua "caixa", para encaixar nas que outras pessoas estão desenhando. "caixa" não é a forma: use as formas que reproduzem a peça real. "sep" afasta a peça do centro do objeto, na direção em que ela sai ao desmontar, sem atravessar as outras; as de fora vão mais longe que as de dentro, e peças empilhadas no mesmo eixo saem todas por ele. O plano já está decidido e na escala certa: não o compare com a ficha nem refaça contas. A ficha serve para a forma, o "dado" e o "txt". De ${this.capricho ? '5 a 14' : '3 a 9'} formas por peça. Comece a responder já pela primeira peça. Termine com {"t":"fim"}.` : null, { modelTier: tier, reinicia: () => l.zera(), onText: ({ text }) => l.le(text) }, o.fotos)).text); }
           catch (e) { ultimo = e; if (this.fatal(e)) { grave = e; o.avisa(); return; } if (!e || !e.code) console.warn('leva', e); }
         }
       };
       const operario = async () => { for (let l; (l = await pega());) await leva(l); };
-      await Promise.all([operario(), operario(), operario()]);
+      await Promise.all([operario(), operario()]);
       const n = m.partes.length, f = this.faltam(), total = o.plano.length;
       if (!n) { q.erro(); throw grave || ultimo || { code: 'sem_modelo' }; }
       this.tela.pronto(); this.tela.salvar();
