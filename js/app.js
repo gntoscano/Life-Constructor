@@ -30,8 +30,8 @@
     const par = !sel && elos.par, pts = par ? [...m.cantos(alvo.e, par.de), ...m.cantos(alvo.e, par.em)] : m.cantos(alvo.e, sel); if ((sel || par) && m.fixo) m.pose(at); if (!pts.length) return;
     const k = caber(pts, v.w.yaw, v.w.pitch);
     if (sel || par) {
-      k.dist = Math.max(k.dist * (par ? 1.25 : 1.5), caber(m.cantos(alvo.e), v.w.yaw, v.w.pitch).dist * (par ? .5 : .42));
-      const f = $(par ? 'elo' : 'ficha');      // no computador a ficha fica sobre o desenho: a peça vai para o espaço livre ao lado ou acima dela
+      k.dist = Math.max(k.dist * (par ? 1.25 : 1.5), caber(m.cantos(alvo.e), v.w.yaw, v.w.pitch).dist * (guia.ativo ? .75 : par ? .5 : .42));
+      const f = $(par ? 'elo' : guia.ativo ? 'guia' : 'ficha');      // no computador a ficha fica sobre o desenho: a peça vai para o espaço livre ao lado ou acima dela
       if (!f.hidden && palco.contains(f)) { const W = palco.clientWidth, H = palco.clientHeight, x = (f.offsetLeft + f.offsetWidth) / W, y = (H - f.offsetTop) / H; if (x < .6) { k.sx = x; k.dist /= Math.max(.6, 1 - x); } else { k.sy = y; k.dist /= Math.max(.5, 1 - y); } }
     }
     Object.assign(v.w, k); v.dirty = true;
@@ -43,14 +43,14 @@
   let ligadas = new Set();
   const realce = () => elos.par ? v.highlight(x => elos.realce(x.userData.part), 1) : v.highlight(x => x.userData.part === sel ? 1 : sel && ligadas.has(x.userData.part) ? .4 : !sel && x.userData.part === sobre ? .45 : 0, sel ? 1 : 0);
   // no celular a ficha ocupa o painel de baixo, para não cobrir a peça
-  const estreita = matchMedia('(max-width:820px)'), casaFicha = () => { (estreita.matches ? document.querySelector('aside') : palco).append($('ficha'), $('elo')); if (m) enquadrar(); };
+  const estreita = matchMedia('(max-width:820px)'), casaFicha = () => { (estreita.matches ? document.querySelector('aside') : palco).append($('ficha'), $('elo'), $('guia')); if (m) enquadrar(); };
   estreita.addEventListener('change', () => casaFicha());
   const escolher = (id, daIA = false) => {
     const p = id && id !== sel ? parte(id) : null; elos.fecha(true); sel = p ? p.id : null;
     // vale nos dois sentidos: a quem ela se liga e quem se liga a ela
     ligadas = new Set(p ? m.partes.filter(q => q.id !== p.id && (p.liga?.includes(q.id) || q.liga?.includes(p.id))).map(q => q.id) : []); for (const i of elos.ids()) ligadas.add(i);
     for (const b of $('lista').querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.p === sel);
-    $('ficha').hidden = !p || (daIA && (estreita.matches || aula.ativa)); $('ficha').scrollTop = 0; $('tag').textContent = p ? p.nome : '';
+    $('ficha').hidden = !p || (daIA && (estreita.matches || aula.ativa)) || guia.ativo; $('ficha').scrollTop = 0; $('tag').textContent = p ? p.nome : '';
     if (p) {
       $('fNome').textContent = p.nome; $('fDado').textContent = p.dado; $('fTxt').textContent = p.txt; $('fAprox').hidden = !p.aprox; $('fFalha').hidden = !p.falha; $('fFalha').lastElementChild.textContent = p.falha || '';
       $('fLiga').hidden = !!elos.ficha(p.id) || !ligadas.size; $('fLiga').lastElementChild.replaceChildren(...[...ligadas].map(i => { const b = el('button', '', parte(i).nome); b.type = 'button'; b.onclick = () => escolher(i); return b; })); $('perguntar').hidden = !agente;
@@ -72,11 +72,20 @@
   };
   // ---------- como uma peça age sobre a outra (js/elos.js)
   const elos = new Elos({
-    modelo: () => m, v, palco, sel: () => sel, escolher: (id, q) => escolher(id, q), oculta: () => aula.ativa, pode: () => !!agente && !construindo,
+    modelo: () => m, v, palco, sel: () => sel, escolher: (id, q) => escolher(id, q), oculta: () => aula.ativa || guia.ativo, pode: () => !!agente && !construindo,
     ponto: id => v.project(m.meioDe(id)), funcionar(sim) { if (m.temMov) anda = sim; sincroniza(); },
     mudou() { if (elos.par && m.temCorte && alvo.e < .4) alvo.c = 1; sincroniza(); enquadrar(); realce(); },
     pedir: () => relacionar(m, true)
   });
+  // ---------- conserto (js/conserto.js)
+  const guia = new Conserto({
+    modelo: () => m, enquadrar: () => enquadrar(), corte(sim) { alvo.e = 0; alvo.c = sim && m.temCorte ? 1 : 0; anda = false; sincroniza(); }, escolher(id) { if (id !== sel) escolher(id, true); },
+    fechaOutros() { elos.fecha(); aula.sai(true); }, perguntar(t) { if (estreita.matches) $('guia').hidden = true; aba('conversa'); $('msg').value = t; $('msg').focus(); },
+    funcionou(g) { poe(el('div', 'eu', 'Funcionou')); const t = 'Que bom. Se o problema voltar, me conte o que mudou.'; poe(el('div', 'ia', t)); desce(); agente?.conversa.push({ role: 'user', content: `O conserto funcionou: ${g.titulo}` }, { role: 'assistant', content: t }); },
+    falhou(g, feitos) { if (!agente || construindo) return; aba('conversa'); eu('Fiz tudo e não funcionou'); trabalhar(() => { agente.conversa.push({ role: 'user', content: `Fiz o conserto "${g.titulo}" e não funcionou.` }); return agente.sozinho(() => agente.defeito({ ...g.a, tentou: [g.a.tentou, `Conserto feito sem sucesso: ${g.titulo} (${feitos})`].filter(Boolean).join('. ') })); }); }
+  });
+  const consertavel = () => !!agente && m && !['corpo', 'natureza', 'espaco'].includes(m.cabeca.categoria || EX.find(x => x.id === publico)?.cat);
+  $('consertar').addEventListener('click', () => { if (construindo || !agente) return; const o = m; aba('conversa'); eu(`Consertar: ${o.cabeca.nome}`); trabalhar(() => agente.sozinho(() => agente.queixa(o.cabeca.nome))); });
   // depois de pronto o modelo, a IA diz como as peças agem; não segura a tela nem a conversa
   const relacionar = async (o, abre) => {
     if (!agente || !o || o.fixo || o.relacionando) return; const b = $('comoFunciona'); o.relacionando = true; if (o === m) { b.disabled = true; b.textContent = 'Ligando as peças'; }
@@ -97,7 +106,7 @@
   $('funcionar').addEventListener('click', () => { anda = !anda; sincroniza(); });
   const inicio = () => { alvo.e = 0; alvo.c = m.temCorte ? 1 : 0; sel = null; escolher(null); angulo(m.vista.yaw, m.vista.pitch); sincroniza(); enquadrar(); };
   $('inicio').addEventListener('click', () => { anda = false; tempo = 0; m.animar(0); inicio(); });
-  addEventListener('keydown', e => { if (e.key === 'Escape' && !$('modelos').open) { if (elos.par) elos.fecha(); else if (sel) escolher(null); } });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && !$('modelos').open) { if (guia.ativo) guia.fecha(); else if (elos.par) elos.fecha(); else if (sel) escolher(null); } });
   v.onresize = () => enquadrar();
 
   // ---------- abrir modelos
@@ -106,7 +115,7 @@
     const o = new Modelo(v); o.aplicar({ t: 'modelo', ...spec.cabeca }); for (const p of spec.pecas || []) o.aplicar({ t: 'peca', ...p }); o.aula = spec.aula; o.relacoes = spec.relacoes; return o;
   };
   const abrir = (spec, id = null, pub = null) => {
-    aula.sai(true); elos.fecha(true); m = montar(spec); if (RELACOES[pub]) m.relacoes = RELACOES[pub]; idAtual = id; publico = pub; pai = id && caixa.l.get(id)?.pai || null; sobreQue(null); anda = false; tempo = 0; sel = null; historico.length = 0;
+    aula.sai(true); elos.fecha(true); guia.fecha(); m = montar(spec); if (RELACOES[pub]) m.relacoes = RELACOES[pub]; idAtual = id; publico = pub; pai = id && caixa.l.get(id)?.pai || null; sobreQue(null); anda = false; tempo = 0; sel = null; historico.length = 0;
     Object.assign(at, { e: 0, c: m.temCorte ? 1 : 0 }); Object.assign(alvo, at); m.pose(at); elos.zera(); listar(); inicio(); v.jump(); bib.mudou(pub); botaoEletronica();
   };
   // modelos que vêm com o app; as peças entram na busca da biblioteca
@@ -193,6 +202,8 @@
   // ---------- conversa
   const falas = $('falas'), boas = $('boasvindas');
   const poe = n => { const perto = falas.scrollHeight - falas.scrollTop - falas.clientHeight < 120; falas.append(n); if (perto) falas.scrollTop = 1e9; return n; };
+  // resposta a um toque da pessoa: leva a conversa até ela, onde quer que estivesse
+  const eu = t => { poe(el('div', 'eu', t)); falas.scrollTop = 1e9; };
   const desce = () => { if (falas.scrollHeight - falas.scrollTop - falas.clientHeight < 160) falas.scrollTop = 1e9; };
   const passo = t => {
     const n = poe(el('div', 'passo vivo')), s = n.appendChild(el('span', '', t)), t0 = Date.now(); let txt = t;
@@ -236,7 +247,7 @@
   const filho = () => { const r = ref(); return r ? caixa.lista().find(x => x.pai === r) : null; };
   const botaoEletronica = () => {
     const b = $('eletronica'); if (!m) return; const volta = pai && doDono(pai), c = m.cabeca.categoria || EX.find(x => x.id === publico)?.cat;
-    b.textContent = volta ? 'Ver objeto' : 'Eletrônica'; b.hidden = !volta && !filho() && (!agente || ['corpo', 'natureza', 'eletronica'].includes(c) || publico === 'garrafa');
+    $('consertar').hidden = !consertavel() || aula.ativa; b.textContent = volta ? 'Ver objeto' : 'Eletrônica'; b.hidden = !volta && !filho() && (!agente || ['corpo', 'natureza', 'eletronica'].includes(c) || publico === 'garrafa');
   };
   $('eletronica').addEventListener('click', async () => {
     if (construindo) return; const d = pai && doDono(pai), f = !d && filho(), dossie = agente?.dossie;
@@ -284,12 +295,22 @@
       if (!l.length) return; const d = poe(el('div', 'chips')); for (const s of l) { const b = el('button', '', s); b.type = 'button'; b.onclick = () => { if (construindo) return; d.remove(); poe(el('div', 'eu', s)); trabalhar(() => fn(s)); }; d.append(b); } desce();
     },
     defeito(r) {
-      const c = poe(el('div', 'laudo')), l = el('ol'), foto = marcas; c.append(el('h3', '', 'O que pode ser'), el('p', '', r.resumo), el('p', 'seguro', 'Antes de mexer: tire da tomada e, se houver, a bateria. Fonte, micro-ondas e TV guardam carga perigosa mesmo desligados. Não abra.'), l);
+      const c = poe(el('div', 'laudo')), l = el('ol'), foto = marcas, o = m; c.append(el('h3', '', 'O que pode ser'), el('p', '', r.resumo), ...Conserto.aviso(r.riscos).map(t => el('p', 'seguro', t)), l);
       for (const x of r.causas) {
         const li = el('li'), n = foto ? x.marcas.filter(k => foto.d.querySelectorAll('.pino')[k - 1]) : []; li.append(el('strong', '', x.nome), el('span', 'chance ' + x.chance, { alta: 'mais provável', media: 'possível', baixa: 'menos provável' }[x.chance]), el('p', '', x.porque), el('p', '', 'Como conferir: ' + x.teste));
-        for (const k of n) { const b = el('button', '', `Ver ${k} na foto`); b.type = 'button'; b.onclick = () => { foto.mostra(k - 1); foto.d.scrollIntoView({ block: 'center', behavior: calmo ? 'auto' : 'smooth' }); }; li.append(b); } l.append(li);
+        for (const k of n) { const b = el('button', '', `Ver ${k} na foto`); b.type = 'button'; b.onclick = () => { foto.mostra(k - 1); foto.d.scrollIntoView({ block: 'center', behavior: calmo ? 'auto' : 'smooth' }); }; li.append(b); }
+        if (x.peca && parte(x.peca)) { const b = el('button', '', 'Ver a peça'); b.type = 'button'; b.onclick = () => { if (o === m && sel !== x.peca) escolher(x.peca, estreita.matches); }; li.append(b); }
+        if (r.consertar) { const b = el('button', 'conserta', 'Como consertar'); b.type = 'button'; b.onclick = () => { if (construindo) return; eu(`Como consertar: ${x.nome}`); trabalhar(() => r.consertar(x)); }; li.append(b); }
+        l.append(li);
       }
       if (r.parar) c.append(el('p', '', r.parar)); if (r.pergunta) c.append(el('p', 'pergunta', r.pergunta)); c.scrollIntoView({ block: 'start' });
+    },
+    conserto(g) {
+      const c = poe(el('div', 'laudo')), tec = g.quem === 'tecnico'; c.append(el('h3', '', g.titulo), el('p', 'certeza', [tec ? 'Serviço para um técnico' : { facil: 'Fácil', medio: 'Exige atenção', dificil: 'Difícil' }[g.nivel], g.tempo].filter(Boolean).join(' · ')), el('p', '', g.resumo), ...Conserto.aviso(g.riscos).map(t => el('p', 'seguro', t)));
+      for (const [t, l] of [['Ferramentas', g.ferramentas], ['Peças e materiais', g.materiais]]) if (l.length) { const p = el('p'); p.append(el('strong', '', t + ': '), l.join(', ')); c.append(p); }
+      if (tec) { const l = el('ol'); l.append(...g.passos.map(p => { const li = el('li'); li.append(el('strong', '', p.titulo), el('p', '', p.texto)); return li; })); c.append(el('p', 'pergunta', 'O que fazer até lá'), l); }
+      else { const b = el('button', 'acao', `Começar os ${g.passos.length} passos`); b.type = 'button'; b.onclick = () => { guia.abre(g); b.textContent = 'Voltar aos passos'; }; c.append(b); }
+      if (g.trocar) c.append(el('p', '', g.trocar)); c.scrollIntoView({ block: 'start' });
     },
     volta: voltar, sinais: () => ({ telaAcesa: vigilia }),
     rascunho() { const r = agente.rascunho(); if (r && agente.obra?.ras === r && agente.obra.m === m && idAtual) r.id = idAtual; caixa.rascunho(r); },
@@ -310,15 +331,15 @@
       const k = document.createElement('canvas'); k.width = Math.round(w); k.height = Math.round(h); k.getContext('2d').drawImage(img, a, b, w, h, 0, 0, k.width, k.height); img.close();
       return new Promise(r => reduz(k, 1500).toBlob(r, 'image/jpeg', .9));
     },
-    fontes: l => l.length && poe(ligacoes(l)),
+    fontes: l => l.length && (falas.lastElementChild?.classList.contains('laudo') ? falas.append(ligacoes(l)) : poe(ligacoes(l))),
     aula: pedido => { depois = () => aula.abrir(pedido); },
-    novo(id = null, dono = null) { aula.sai(true); elos.fecha(true); m = new Modelo(v); idAtual = id; pai = dono; botaoEletronica(); publico = null; sobreQue(null); bib.mudou(null); sel = null; sobre = null; anda = false; tempo = 0; historico.length = 0; $('ficha').hidden = true; Object.assign(at, { e: 0, c: 0 }); Object.assign(alvo, at); angulo(m.vista.yaw, m.vista.pitch); return m; },
+    novo(id = null, dono = null) { aula.sai(true); elos.fecha(true); guia.fecha(); m = new Modelo(v); idAtual = id; pai = dono; botaoEletronica(); publico = null; sobreQue(null); bib.mudou(null); sel = null; sobre = null; anda = false; tempo = 0; historico.length = 0; $('ficha').hidden = true; Object.assign(at, { e: 0, c: 0 }); Object.assign(alvo, at); angulo(m.vista.yaw, m.vista.pitch); return m; },
     mudou() { m.aula = null; if (sel && !parte(sel)) escolher(null); m.pose(at); listar(); enquadrar(); realce(); sincroniza(); },
     pronto(manter) { if (!manter) inicio(); else { m.pose(at); listar(); enquadrar(); realce(); sincroniza(); } },
     guardar(s) { historico.push(s); if (historico.length > 20) historico.shift(); sincroniza(); },
     relacao(de, em) { const i = elos.lista.findIndex(r => r.de === de && r.em === em); if (i >= 0) { elos.pausa(true); elos.mostra(i); } else if (parte(de)) { if (sel !== de) escolher(de, true); } },
     relacionar: o => relacionar(o),
-    restaurar(s) { elos.fecha(true); m = montar(s); if (sel && !parte(sel)) { sel = null; $('ficha').hidden = true; } m.pose(at); listar(); enquadrar(); realce(); sincroniza(); },
+    restaurar(s) { elos.fecha(true); guia.fecha(); m = montar(s); if (sel && !parte(sel)) { sel = null; $('ficha').hidden = true; } m.pose(at); listar(); enquadrar(); realce(); sincroniza(); },
     vista(a) {
       const n = (x, d) => Number.isFinite(+x) && x !== null && x !== '' ? +x : d;
       if ('peca' in a && a.peca !== sel) escolher(parte(a.peca) ? a.peca : null, true);
@@ -355,7 +376,7 @@
     sampling_disabled: 'O Claude não está disponível nesta conta.', rate_limited: 'O limite de uso foi atingido agora. Espere um pouco e tente de novo.',
     session_expired: 'Sua sessão expirou. Entre de novo no Claude e tente outra vez.', refused: 'Não posso ajudar com esse pedido. Tente outro objeto.',
     image_rejected: 'O Claude não aceitou essa foto. Tente outra, em JPG ou PNG.', images_unavailable: 'O envio de fotos não está disponível nesta conta. Escreva o nome do objeto.',
-    sem_placa: 'Não consegui examinar essa foto. Tente outra, de cima, com boa luz e a placa inteira.', sem_principio: 'Não consegui montar a explicação desta placa. Tente de novo.', sem_defeito: 'Não consegui montar a lista de causas. Conte com mais detalhes o que acontece.',
+    sem_placa: 'Não consegui examinar essa foto. Tente outra, de cima, com boa luz e a placa inteira.', sem_conserto: 'Não consegui montar o passo a passo. Conte com mais detalhes o que acontece.', sem_principio: 'Não consegui montar a explicação desta placa. Tente de novo.', sem_defeito: 'Não consegui montar a lista de causas. Conte com mais detalhes o que acontece.',
     sem_modelo: 'Não consegui montar esse modelo. Tente descrever o objeto com mais detalhes.', cancelled: 'Parei.'
   };
   let agente = null;
@@ -476,7 +497,7 @@
   const quadro = (agora, forca) => {
     const dt = Math.min(.05, (agora - ant) / 1000), k = calmo ? 1 : 1 - Math.exp(-dt * 6); ant = agora; let mexe = false;
     for (const i in at) { const d = alvo[i] - at[i]; if (d) { at[i] = Math.abs(d) > .0008 ? at[i] + d * k : alvo[i]; mexe = true; } }
-    if (mexe) m.pose(at);
+    if (m.andaFora?.(k)) mexe = true; if (mexe) m.pose(at);
     if (anda) { tempo += dt; m.animar(tempo); }
     if (calmo) Object.assign(v.c, v.w);
     const move = v.step(dt); if (move) v.dirty = true;
@@ -486,5 +507,5 @@
   };
   casaFicha(); abrir(EX[2].spec, null, EX[2].id); bib.chegou();
   const laco = t => { if (!vivo) return; quadro(t); requestAnimationFrame(laco); }; requestAnimationFrame(laco);
-  window.lcTeste = { parar() { vivo = false; }, quadro() { Object.assign(at, alvo); m.pose(at); v.jump(); quadro(performance.now(), true); }, abrir, EX, escolher, tela, alvo, miniatura, bib, caixa, aula, pegar: (x, y) => v.pick(x, y, 1), get m() { return m; } };
+  window.lcTeste = { parar() { vivo = false; }, quadro() { Object.assign(at, alvo); m.pose(at); v.jump(); quadro(performance.now(), true); }, abrir, EX, escolher, tela, alvo, miniatura, bib, caixa, aula, guia, pegar: (x, y) => v.pick(x, y, 1), get m() { return m; } };
 }

@@ -119,11 +119,11 @@
       return { g, n, o: o.map(v => v + O), l };
     }
     pose({ e, c }) {
-      this.e = e; this.c = c; if (!this.caixa) return; if (e > 0) this.separar();
+      this.e = e; this.c = c; if (!this.caixa) return; if (e > 0 || this.fora?.size) this.separar();
       const b = this.caixa, n = this.n;
       const max = [0, 1, 2].reduce((s, i) => s + n.getComponent(i) * (n.getComponent(i) > 0 ? b.max : b.min).getComponent(i), 0);
       for (const p of this.pecas.values()) {
-        if (e > 0) p.grupo.position.copy(p.vetor).multiplyScalar(e); else p.grupo.position.set(0, 0, 0);
+        const k = Math.max(e, this.fora?.get(p.ficha.id)?.at || 0); if (k > 0) p.grupo.position.copy(p.vetor).multiplyScalar(k); else p.grupo.position.set(0, 0, 0);
         if (p.corte) { p.corte.n = n; p.corte.on = c > .005; p.corte.d = max + (this.d0 - max) * c;
           for (const m of p.contas) m.visible = p.corte.on;
           const L = b.getSize(new T.Vector3()).length() * 1.2;
@@ -147,6 +147,9 @@
       }
       this.v.dirty = true;
     }
+    // peças tiradas uma a uma (conserto): cada uma vai e volta sozinha, sem separar o resto
+    tira(ids) { this.fora ||= new Map(); for (const [, f] of this.fora) f.alvo = 0; for (const id of ids || []) if (this.pecas.has(id)) { const f = this.fora.get(id) || { at: 0 }; f.alvo = 1; this.fora.set(id, f); } this.v.dirty = true; }
+    andaFora(k) { let mexe = false; for (const [id, f] of this.fora || []) { if (f.at === f.alvo) { if (!f.alvo) this.fora.delete(id); continue; } f.at = Math.abs(f.alvo - f.at) > .002 ? f.at + (f.alvo - f.at) * k : f.alvo; mexe = true; } return mexe; }
     // deixa à vista só estas peças; sem lista, todas
     so(ids) { for (const [id, p] of this.pecas) p.grupo.visible = !ids || ids.has(id); this.v.dirty = true; }
     // ponto da peça mais perto do centro dela, para as setas
@@ -157,9 +160,9 @@
     }
     // cantos (no mundo) do que precisa caber na tela
     cantos(e, id) {
-      const o = []; if (!this.caixa) return o; if (e > 0) this.separar();
+      const o = []; if (!this.caixa) return o; if (e > 0 || this.fora?.size) this.separar();
       for (const p of id && this.pecas.get(id) ? [this.pecas.get(id)] : this.pecas.values())
-        for (let i = 0; i < 8; i++) o.push(new T.Vector3(i & 1 ? p.caixa.max.x : p.caixa.min.x, i & 2 ? p.caixa.max.y : p.caixa.min.y, i & 4 ? p.caixa.max.z : p.caixa.min.z).addScaledVector(p.vetor || ZERO, e).applyMatrix4(this.v.root.matrixWorld));
+        for (let i = 0; i < 8; i++) o.push(new T.Vector3(i & 1 ? p.caixa.max.x : p.caixa.min.x, i & 2 ? p.caixa.max.y : p.caixa.min.y, i & 4 ? p.caixa.max.z : p.caixa.min.z).addScaledVector(p.vetor || ZERO, Math.max(e, this.fora?.get(p.ficha.id)?.alvo || 0)).applyMatrix4(this.v.root.matrixWorld));
       return o;
     }
     // pontos da peça fora da parte cortada, do mais voltado para quem olha ao menos; devolve [local, mundo]
